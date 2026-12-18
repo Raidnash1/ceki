@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Aturan kerja untuk agent yang membangun Tceki. Baca file ini di awal setiap sesi.
+Aturan kerja untuk agent yang membangun Ceki. Baca file ini di awal setiap sesi.
 
 ## Proyek
 
-Tceki adalah aplikasi web lokal untuk memainkan permainan kartu Tceki (3 sampai 4 pemain) bersama teman, dengan server di laptop pemilik sebagai wasit aturan dan penghitung skor. Pemakainya adalah pemilik (host) dan teman-temannya yang masuk lewat tunnel yang dijalankan pemilik di luar aplikasi. Detail produk ada di dokumen, bukan di file ini.
+Ceki adalah aplikasi web untuk memainkan permainan kartu Ceki (3 sampai 4 pemain) bersama teman, dengan server di laptop pemilik sebagai wasit aturan dan penghitung skor. Teman masuk lewat domain publik yang diarahkan NPM/cloudflared di luar aplikasi. Server bind ke loopback secara default; untuk NPM Docker, bind hanya ke IP gateway bridge yang spesifik, bukan wildcard. Detail produk ada di dokumen, bukan di file ini.
 
 ## Dokumen dan prioritasnya
 
@@ -38,7 +38,7 @@ Jalankan dari root repo.
 
 - `npm run dev`: menjalankan server dan klien dengan hot reload di `http://127.0.0.1:8787`.
 - `npm run build`: membangun klien ke `dist/client` dan server ke `dist/server`.
-- `npm start`: menjalankan hasil build, bind ke `127.0.0.1`, mencetak URL host.
+- `npm start`: menjalankan hasil build. `CEKI_BIND_HOST` memilih IP address IPv4 spesifik (default `127.0.0.1`); jangan gunakan `0.0.0.0`. Untuk NPM Docker, gunakan gateway bridge host pada network bersama. Mencetak URL host.
 - `npm test`: semua test (unit, integrasi, simulasi, smoke, pemeriksaan offline).
 - `npm run typecheck`: `tsc --noEmit` untuk server dan klien.
 - `npm run lint`: ESLint.
@@ -65,7 +65,7 @@ Sebuah milestone tidak boleh dilaporkan selesai sebelum typecheck, lint, dan tes
 
 - **Test tidak boleh menyentuh direktori data asli.** Test memakai direktori sementara.
 - Jangan menghapus, menimpa, atau memigrasi isi direktori data di luar fitur yang diminta PRD.
-- Server (jika ada) hanya bind ke `127.0.0.1`.
+- Server default bind ke `127.0.0.1`. Untuk NPM Docker, `CEKI_BIND_HOST` boleh menunjuk hanya ke IP gateway bridge host yang spesifik; wildcard seperti `0.0.0.0` ditolak. Batasi akses eksternal melalui NPM/tunnel.
 - Jangan menjalankan perintah destruktif (`rm -rf` di luar direktori build/temp, `git reset --hard`, `git push --force`, mengubah history). Jangan `git push`.
 
 ## Git
