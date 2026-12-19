@@ -46,7 +46,6 @@ Tidak dibangun dan tidak dibuatkan placeholder UI-nya:
 - Antarmuka riwayat game atau replay.
 - Lebih dari 4 pemain, varian aturan lain, atau konfigurasi aturan lewat UI.
 - Pengiriman data ke luar komputer pemilik (telemetry, analytics, font atau skrip dari CDN).
-- Desain mobile-first. Layar sempit tidak dijamin di v1 (lihat bagian 9).
 
 ## 3. Alur penggunaan utama
 
@@ -600,6 +599,17 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 5. Pesan error server tampil dalam bahasa Indonesia dekat aksi yang gagal, dan hilang saat aksi berikutnya.
 6. Pada layar 1280 px lebar, semua elemen di butir 1 terlihat tanpa scroll horizontal. Scroll vertikal hanya boleh untuk Discard yang panjang.
 
+### F17. Tampilan mobile (Sebaiknya)
+
+1. Pada lebar 360 px sampai 430 px (ponsel), semua layar bisa dipakai tanpa scroll horizontal.
+2. Semua tombol dan kontrol yang bisa ditekan berukuran minimal 44 x 44 px.
+3. Hand sendiri tetap besar dan mudah ditekan. Jika tidak muat dalam satu baris, Hand bisa digeser horizontal, dan setiap kartu tetap terlihat rank dan suit-nya.
+4. Meja (Table semua pemain, Discard, Deck) tersusun vertikal di ponsel. Urutan informasi sama dengan tampilan desktop.
+5. Kontrol host (Lewati giliran, Lepas kursi, Batalkan game) tetap dipisahkan dari aksi pemain, dengan jarak yang cukup agar tidak tertekan tidak sengaja.
+6. Semua fitur F1 sampai F16 tetap berfungsi di ponsel. Tidak ada fitur yang hanya tersedia di desktop.
+
+**Test wajib.** Pemeriksaan lebar layar 360 px pada layar lobi, meja, dan hasil dilakukan secara manual oleh pemilik, dan dicatat di `PROGRESS.md`. Tidak ada test otomatis untuk tata letak.
+
 ## 8. Arsitektur dan stack
 
 ### 8.1 Pilihan
@@ -698,7 +708,7 @@ Kode error: `invalid_name`, `name_taken`, `room_full`, `game_in_progress`, `not_
 - **Keamanan dasar:** cookie sesi sesuai 5.6. Body JSON divalidasi bentuknya dan dibatasi ukurannya. Nama pemain tidak pernah dirender sebagai HTML mentah. Server default bind ke `127.0.0.1`; bila memakai NPM Docker, server bind hanya ke IP gateway bridge host yang spesifik dan tidak ke wildcard. Akses publik masuk melalui NPM/tunnel. v1 tidak memiliki login; siapa pun yang mengetahui domain dapat mencoba bergabung, sehingga pemilik hanya membagikannya kepada pemain yang diinginkan dan tidak membagikan URL host berkunci.
 - **Aksesibilitas dasar:** semua aksi bisa dilakukan dengan keyboard. Fokus keyboard selalu terlihat. Status penting (giliran, Ceki, terhubung atau terputus, ada kesalahan) tidak hanya dibedakan warna. Pengumuman giliran dan hasil lewat region `aria-live` (**Sebaiknya**).
 - **Bahasa UI:** Indonesia. Kode, nama file, dan commit dalam bahasa Inggris.
-- **Perangkat:** target utama laptop atau desktop dengan lebar 1280 px ke atas, peramban evergreen terbaru (Chrome, Firefox, Safari). Layar yang lebih sempit tidak dijamin, tetapi tidak boleh ada konten yang terpotong tanpa bisa di-scroll (**Sebaiknya**).
+- **Perangkat:** target utama laptop atau desktop dengan lebar 1280 px ke atas, peramban evergreen terbaru (Chrome, Firefox, Safari). Layar sempit didukung mulai lebar 360 px. Pada lebar di bawah 720 px, tata letak berpindah ke satu kolom (lihat F17).
 
 ## 10. Milestone
 
@@ -758,7 +768,6 @@ Tidak boleh dibangun di v1:
 - Kick di tengah game, pemindahan host, undo.
 - Hint Jago atau combo, peringatan Explosion, pengurutan atau pengelompokan Hand otomatis.
 - Antarmuka riwayat game, replay, atau statistik.
-- Desain mobile-first.
 - Konfigurasi aturan lewat UI.
 
 ## 13. Lampiran
