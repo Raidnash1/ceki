@@ -34,7 +34,7 @@ Posisi aplikasi: bukan layanan publik. Satu game pada satu waktu, tanpa akun, ta
 Tidak dibangun dan tidak dibuatkan placeholder UI-nya:
 
 - Bot atau pemain komputer.
-- Lebih dari satu room atau satu game pada waktu yang sama.
+- Daftar room publik. Room hanya bisa dimasuki dengan kode.
 - Login, akun, OAuth, atau pendaftaran.
 - Mengelola, menjalankan, atau mengonfigurasi cloudflared atau tunnel apa pun.
 - Penonton (pengunjung tanpa kursi).
@@ -54,7 +54,7 @@ Skenario nyata, 4 pemain: pemilik dan tiga teman.
 
 1. **[Di luar aplikasi]** Pemilik menjalankan `npm start`. Konsol mencetak URL host: `http://127.0.0.1:8787/?host=<kunci>`.
 2. **[Di luar aplikasi]** Pemilik menjalankan cloudflared tunnel ke `http://127.0.0.1:8787` dan mengirim URL publik tunnel (tanpa kunci host) ke tiga teman lewat chat mereka.
-3. **[Di dalam]** Pemilik membuka URL host. Aplikasi menandai sesinya sebagai host. Pemilik mengisi nama dan masuk ruang tunggu.
+3. **[Di dalam]** Pemilik membuka aplikasi dan memilih "Buat room". Server membuat room dengan kode 6 karakter dan kunci host. Pemilik otomatis menjadi host room itu dan masuk ruang tunggu. Layar menampilkan kode room dan URL host berkunci, dengan pesan bahwa URL host tidak dibagikan. Teman memasukkan kode room atau membuka `/r/<kode>`.
 4. **[Di dalam]** Tiga teman membuka URL tunnel, mengisi nama, dan masuk ruang tunggu. Masing-masing menekan Siap. Pemilik juga menekan Siap.
 5. **[Di dalam]** Pemilik menekan Mulai. Server mengocok deck dan membagi 7 kartu per pemain. Pemain pertama di kursi 0 mulai.
 6. **[Di dalam]** Pada gilirannya, pemain mengambil 1 kartu dari Deck, atau dari Discard bila punya Jago yang cocok. Pemain menurunkan combo ke Table bila mau, lalu membuang 1 kartu. Giliran berpindah searah urutan kursi.
@@ -124,10 +124,13 @@ Semua angka aturan hidup di `src/shared/constants.ts`. Fungsi engine menerima ob
 | `SESSION_MAX_AGE_DAYS` | 30 |
 | `DEFAULT_PORT` | 8787 |
 | `BODY_LIMIT_BYTES` | 16384 |
+| `ROOM_CODE_LENGTH` | 6 |
+| `ROOM_CODE_ALPHABET` | huruf dan angka tanpa karakter mirip (tanpa 0, O, 1, I, L). Kode dibuat dengan `crypto.randomInt`. |
+| `MAX_ROOMS` | tidak dibatasi. Room disimpan sampai host menghapusnya. |
 
 ### 5.3 Game dan log event
 
-Satu game disimpan sebagai satu file JSON: `<dataDir>/current.json`.
+Satu room disimpan sebagai satu file JSON: `<dataDir>/rooms/<roomCode>.json`. Berisi `roomCode` dan `hostKeyHash` (hash kunci host, bukan kunci mentah). `current.json` dari versi sebelumnya dibaca sebagai room dengan kode `LEGACY` dan tetap disimpan. Kode `LEGACY` tidak bisa dibuat lewat "Buat room".
 
 ```
 {
@@ -167,7 +170,7 @@ Himpunan kartu yang dicari pemain Ceki (K) dan himpunan pasangan Jago hanya hidu
 
 ### 5.5 Ruang tunggu (hanya di memori, tidak disimpan)
 
-`players`: daftar `{playerId, sessionId, name, ready, connected, disconnectedAt}`. `hostSessionId`: sesi host atau null. `phase`: `lobby` atau `in_game`. Kunci host dibuat acak saat server start dan hanya hidup di memori.
+`players`: daftar `{playerId, sessionId, name, ready, connected, disconnectedAt}`. `hostSessionId`: sesi host atau null. `phase`: `lobby` atau `in_game`. Kunci host dibuat acak saat room dibuat dan hanya hidup di memori. Setiap room punya kunci sendiri.
 
 ### 5.6 Identitas
 
@@ -183,7 +186,7 @@ Himpunan kartu yang dicari pemain Ceki (K) dan himpunan pasangan Jago hanya hidu
 
 ### 5.8 Menghapus, mengarsipkan, default
 
-- Aplikasi tidak pernah menghapus file data. Game yang selesai atau dibatalkan dipindah (rename atomik) ke `<dataDir>/archive/<gameId>.json`.
+- Aplikasi tidak menghapus file data kecuali host menghapus room lewat aksi eksplisit (file room dihapus). Game yang selesai atau dibatalkan dipindah (rename atomik) ke `<dataDir>/archive/<gameId>.json`.
 - Direktori data: env `TCEKI_DATA_DIR`, default `./data`. Direktori dibuat bila belum ada.
 - Pemain yang keluar dari ruang tunggu langsung hilang dari daftar. Kursi di game tidak pernah dihapus, hanya dilepas (`seat_released`).
 
@@ -458,7 +461,7 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 
 ### 6.13 Sesi, nama, ruang tunggu
 
-**Aturan.** Satu cookie sesi sama dengan satu pemain. Beda sesi sama dengan beda pemain. Nama sesuai 5.6. Satu room global. Maksimal 4 pemain. Pemain ke-5 ditolak. Saat game berjalan, sesi tanpa kursi tidak bisa join (hanya bisa mengklaim kursi yang dilepas). Host dipilih lewat kunci (F2) dan tidak harus punya kursi. Urutan kursi mengikuti urutan join di ruang tunggu. Game dimulai oleh host dengan tombol Mulai jika ruang tunggu berisi 3 atau 4 pemain dan semuanya Siap. Setelah game selesai atau dibatalkan, pemain yang masih terhubung kembali ke ruang tunggu dengan status belum Siap.
+**Aturan.** Satu cookie sesi sama dengan satu pemain. Beda sesi sama dengan beda pemain. Nama sesuai 5.6. Satu room berisi satu game pada satu waktu. Banyak room boleh berjalan bersamaan dan masing-masing independen. Maksimal 4 pemain per room. Pemain ke-5 ditolak. Saat game berjalan, sesi tanpa kursi tidak bisa join (hanya bisa mengklaim kursi yang dilepas). Host dipilih lewat kunci (F2) dan tidak harus punya kursi. Urutan kursi mengikuti urutan join di ruang tunggu. Game dimulai oleh host dengan tombol Mulai jika ruang tunggu berisi 3 atau 4 pemain dan semuanya Siap. Setelah game selesai atau dibatalkan, pemain yang masih terhubung kembali ke ruang tunggu dengan status belum Siap.
 
 **Benar.** Nama `Ayu`, `Ayu 🙂`, `<b>x</b>` (ditampilkan sebagai teks literal), nama tepat 20 karakter, `  Budi  ` (menjadi `Budi`).
 
@@ -485,9 +488,10 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 
 ### F2. Host (Wajib)
 
-1. Saat start, server mencetak satu baris dengan URL host berisi kunci 128 bit (32 hex).
-2. Membuka `/?host=<kunci benar>` menandai sesi sebagai host. Kunci salah ditolak `bad_host_key` dan sesi tetap non-host.
-3. Hanya satu host. Klaim baru menggantikan host lama.
+1. Saat room dibuat, server mengembalikan kunci host 128 bit (32 hex) untuk room itu. Kunci hanya dikirim sekali ke pembuat room.
+2. Membuka `/r/<kode>?host=<kunci benar>` menandai sesi sebagai host room itu. Kunci salah, atau kunci room lain, ditolak `bad_host_key` dan sesi tetap non-host.
+3. Hanya satu host per room. Klaim baru menggantikan host lama.
+3a. Host dapat menghapus room (`DELETE /api/rooms/:code`). Penghapusan tidak bisa dibatalkan, sehingga UI meminta konfirmasi dua langkah. Pemain lain yang masih terhubung diarahkan ke halaman depan dengan pesan "Room dihapus host".
 4. Setelah klaim, query `host` dihapus dari address bar klien.
 5. Kunci tidak pernah muncul di view, log game, atau respons API lain.
 6. Aksi host yang dipanggil non-host ditolak `not_host`.
@@ -651,11 +655,14 @@ Alamat bind tidak bisa diubah lewat env. Cloudflared berjalan di laptop yang sam
 
 ### 8.4 API
 
-Semua endpoint di bawah `/api`, JSON. Batas body `BODY_LIMIT_BYTES`. Respons sukses `200` dengan `{ ok: true }`. Respons error `4xx` dengan `{ error: { code } }`. Sesi dikenali dari cookie.
+Semua endpoint di bawah `/api`, JSON. Endpoint yang berkaitan dengan game atau lobby (tabel di bawah, kecuali `POST /api/rooms`, `GET /api/rooms/:code`, dan `DELETE /api/rooms/:code`) berada di bawah `/api/rooms/:code/`, misalnya `/api/rooms/:code/lobby/join`. Batas body `BODY_LIMIT_BYTES`. Respons sukses `200` dengan `{ ok: true }`. Respons error `4xx` dengan `{ error: { code } }`. Sesi dikenali dari cookie.
 
 | Metode dan path | Siapa | Body | Efek |
 |---|---|---|---|
-| `GET /api/events` | semua | | Aliran SSE. Mengirim view lengkap milik sesi saat tersambung dan setiap ada perubahan. Komentar heartbeat tiap `SSE_HEARTBEAT_MS`. Tanpa kompresi, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`. |
+| `POST /api/rooms` | semua | | Membuat room. Respons `{roomCode, hostKey}`. Kunci host hanya dikirim sekali. |
+| `GET /api/rooms/:code` | semua | | Mengecek room ada. Respons tidak berisi kunci. Room tidak ada: `room_not_found`. |
+| `DELETE /api/rooms/:code` | host | | Menghapus room. Non-host: `not_host`. |
+| `GET /api/rooms/:code/events` | semua | | Aliran SSE per room. Mengirim view lengkap milik sesi saat tersambung dan setiap ada perubahan. Komentar heartbeat tiap `SSE_HEARTBEAT_MS`. Tanpa kompresi, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`. |
 | `POST /api/host/claim` | semua | `{key}` | Menjadikan sesi host jika kunci benar. |
 | `POST /api/lobby/join` | semua | `{name}` | Masuk ruang tunggu. |
 | `POST /api/lobby/leave` | pemain lobby | | Keluar. |
@@ -672,11 +679,11 @@ Semua endpoint di bawah `/api`, JSON. Batas body `BODY_LIMIT_BYTES`. Respons suk
 
 Nama path boleh disesuaikan agent selama dicatat di `DECISIONS.md`.
 
-Kode error: `invalid_name`, `name_taken`, `room_full`, `game_in_progress`, `not_in_lobby`, `not_host`, `bad_host_key`, `bad_player_count`, `not_all_ready`, `no_game`, `not_your_turn`, `wrong_phase`, `deck_empty`, `too_early`, `no_jago`, `reel_needs_seri`, `unknown_target`, `invalid_card`, `invalid_combo`, `card_not_available`, `lock_violated`, `card_not_in_hand`, `no_card_to_discard`, `skip_wrong_phase`, `seat_connected`, `seat_not_released`, `already_seated`, `bad_request`.
+Kode error: `room_not_found`, `invalid_name`, `name_taken`, `room_full`, `game_in_progress`, `not_in_lobby`, `not_host`, `bad_host_key`, `bad_player_count`, `not_all_ready`, `no_game`, `not_your_turn`, `wrong_phase`, `deck_empty`, `too_early`, `no_jago`, `reel_needs_seri`, `unknown_target`, `invalid_card`, `invalid_combo`, `card_not_available`, `lock_violated`, `card_not_in_hand`, `no_card_to_discard`, `skip_wrong_phase`, `seat_connected`, `seat_not_released`, `already_seated`, `bad_request`.
 
 ### 8.5 Penyimpanan
 
-- `<dataDir>/current.json`: game berjalan (5.3). `<dataDir>/archive/<gameId>.json`: game selesai atau dibatalkan. `<dataDir>/current.corrupt-<epoch ms>.json`: file rusak yang dipindahkan (F12).
+- `<dataDir>/rooms/<roomCode>.json`: room berisi game berjalan (5.3). `<dataDir>/current.json`: format lama, dibaca sebagai room `LEGACY`. `<dataDir>/archive/<gameId>.json`: game selesai atau dibatalkan. `<dataDir>/current.corrupt-<epoch ms>.json`: file rusak yang dipindahkan (F12).
 - `sessionId` yang tersimpan di file game dipakai untuk memulihkan kursi setelah restart.
 - File log memuat urutan deck, sehingga host secara teknis dapat melihat semua kartu bila membuka file. Ini tidak diatasi di v1.
 - Klien menyimpan urutan Hand di penyimpanan browser (F15). Tidak ada data permainan lain di sisi klien.
