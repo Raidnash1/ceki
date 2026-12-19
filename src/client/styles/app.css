@@ -1870,3 +1870,52 @@ input:focus-visible {
 .spectator-notice {
   margin-bottom: var(--space-4);
 }
+
+/* Mobile layout (phones, up to 430 px wide) */
+@media (max-width: 27rem) {
+  .welcome-panel .card-stack {
+    display: none;
+  }
+
+  .welcome-panel {
+    padding: var(--space-5);
+  }
+
+  .how-to,
+  .room-bar,
+  .spectator-notice {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .room-code {
+    font-size: 1.5rem;
+  }
+
+  .room-bar-row {
+    gap: var(--space-4);
+  }
+
+  .room-host-actions,
+  .room-delete-confirm {
+    width: 100%;
+    max-width: none;
+  }
+
+  .room-host-actions .button,
+  .room-delete-confirm .button {
+    width: 100%;
+  }
+
+  .button {
+    min-height: 2.75rem;
+  }
+
+  .join-form input {
+    min-height: 3rem;
+  }
+}
