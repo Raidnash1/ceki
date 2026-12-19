@@ -22,3 +22,12 @@
 - 2026-12-01 — Pemeriksaan offline hanya mengecualikan URL namespace standar yang terdaftar dan teks bundle React yang berawalan `https://react.dev/errors/`; sink request tetap gagal. Vite mengubah prefix diagnostik React 18 di bundle production sambil mempertahankan kode invariant dan argumennya, tanpa menambah request runtime.
 - 2026-12-01 — `CEKI_BIND_HOST` mengizinkan bind production ke IP IPv4 spesifik untuk NPM Docker, default tetap `127.0.0.1`, dan alamat wildcard ditolak. Pada deployment saat ini digunakan gateway `172.21.0.1` agar NPM dapat meneruskan tanpa membuka Ceki ke seluruh interface host.
 - 2026-12-01 — Domain publik v1 tidak menambah autentikasi karena login tetap non-goal; siapa pun yang mengetahui domain dapat mencoba bergabung, jadi URL dibagikan hanya kepada teman dan URL host berkunci tidak dibagikan.
+- 2026-12-19 — Multi-room: satu file per room di `rooms/<kode>.json` dengan `schemaVersion` 2. Format game di dalamnya tetap `schemaVersion` 1, supaya log event dan replay tidak berubah.
+- 2026-12-19 — Kunci host disimpan sebagai SHA-256 (`hostKeyHash`), bukan kunci mentah. Kunci hanya dikirim sekali ke pembuat room. Pembuat room langsung menjadi host tanpa kunci.
+- 2026-12-19 — Kode room memakai alfabet tanpa 0, O, 1, I, L dan dibuat dengan `crypto.randomInt`. Kode `LEGACY` dicadangkan untuk room hasil migrasi.
+- 2026-12-19 — Migrasi `current.json` lama: dibaca sebagai room `LEGACY` dengan kunci host baru yang dicetak sekali ke konsol, lalu file lama di-rename ke `current.migrated.json` supaya tidak dimigrasi ulang.
+- 2026-12-19 — Game yang selesai dan room tetap ada: game diarsipkan dengan menyalin ke `archive/<gameId>.json` (bukan rename), sehingga file room tetap ada. Room tanpa game disimpan dengan `game: null`.
+- 2026-12-19 — Penghapusan room: `DELETE /api/rooms/:code` khusus host. Semua stream SSE room tersebut menerima `{"roomDeleted":true}` lalu ditutup. Konfirmasi dua langkah ada di UI.
+- 2026-12-19 — Halaman room memakai URL `/r/<kode>`. Klaim host lewat `/r/<kode>?host=<kunci>` lalu redirect 303 ke `/r/<kode>`, seperti sebelumnya. URL host lengkap disimpan di `sessionStorage` tab pembuat room saja, supaya bisa disalin setelah room dibuat.
+- 2026-12-19 — Setiap room punya lobby, SSE, dan host sendiri di memori. Kunci host tidak pernah dikirim ke klien selain respons pembuatan room dan URL yang dibuka pemiliknya.
+- 2026-12-19 — `main.ts` tetap memanggil `listen({ host: parseBindHost(process.env.CEKI_BIND_HOST) ... })` secara langsung, karena `scripts/check-offline.ts` memeriksa pola itu.

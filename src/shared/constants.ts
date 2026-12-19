@@ -49,6 +49,11 @@ export const SESSION_COOKIE = 'ceki_sid';
 export const SESSION_MAX_AGE_DAYS = 30;
 export const DEFAULT_PORT = 8787;
 export const BODY_LIMIT_BYTES = 16_384;
+export const ROOM_CODE_LENGTH = 6;
+// Tanpa 0, O, 1, I, L agar kode mudah dibaca dan tidak tertukar.
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const LEGACY_ROOM_CODE = 'LEGACY';
+export const ROOM_FILE_SCHEMA_VERSION = 2;
 
 export interface Rules {
   targetScore: number;

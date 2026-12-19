@@ -1,19 +1,18 @@
-import { randomInt, randomUUID, randomBytes } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { isIPv4 } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { APP_NAME, BODY_LIMIT_BYTES, DEFAULT_RULES, DEFAULT_PORT, MAX_PLAYERS, MIN_PLAYERS, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from '../shared/constants.js';
 import type { Rules } from '../shared/constants.js';
-import type { GameEvent, GamePlayer, GameRecord, GameState, ServerView } from '../shared/types.js';
+import type { GameEvent, GamePlayer } from '../shared/types.js';
 import { buildDeck, type CardId } from '../engine/cards.js';
 import { createInitialGameState, nextStarterSeat } from '../engine/game.js';
 import { applyGameEvent, createPlayerEvent } from '../engine/match.js';
-import { buildView } from '../engine/views.js';
-import { HostAuthority, createHostKey } from './host.js';
-import { LobbyManager } from './lobby.js';
-import { GameStore } from './store.js';
-import { SseHub } from './sse.js';
+import { createHostKey } from './host.js';
+import { engineErrorCode, Room } from './room.js';
+import { RoomRegistry, type RegistryOptions } from './rooms.js';
+import { RoomStore } from './store.js';
 import { isRecord, normalizePlayerName, parsePlayerAction } from './validation.js';
 
 export const LOOPBACK_HOST = '127.0.0.1';
@@ -35,7 +34,11 @@ const DEVELOPMENT_CSP = "default-src 'self'; script-src 'self'; style-src 'self'
 
 export interface AppOptions {
   dataDir?: string;
-  hostKey?: string;
+  // Test hooks: fixed room codes and host keys, in the order rooms are created.
+  roomCode?: () => string;
+  hostKey?: string | (() => string);
+  // Called once with the host key of a room migrated from the single-game file.
+  onLegacyHostKey?: (key: string) => void;
   now?: () => Date;
   gameId?: () => string;
   playerId?: () => string;
@@ -43,6 +46,8 @@ export interface AppOptions {
   rules?: Readonly<Rules>;
   development?: boolean;
 }
+
+type RoomParams = { Params: { code: string } };
 
 function isMissingFile(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -102,16 +107,6 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
-function engineErrorCode(error: string): string {
-  const known = new Set([
-    'invalid_card', 'invalid_combo', 'card_not_available', 'not_your_turn', 'wrong_phase', 'deck_empty',
-    'too_early', 'unknown_target', 'no_jago', 'reel_needs_seri', 'lock_violated', 'card_not_in_hand',
-    'no_card_to_discard', 'skip_wrong_phase', 'seat_not_released', 'already_seated',
-  ]);
-  return known.has(error) ? error : 'bad_request';
-}
-
-
 function validSeat(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value < MAX_PLAYERS;
 }
@@ -121,66 +116,21 @@ export function createApp(options: AppOptions = {}) {
   const dataDir = options.dataDir ?? process.env.TCEKI_DATA_DIR ?? resolve(process.cwd(), 'data');
   const clock = options.now ?? (() => new Date());
   const rules = options.rules ?? DEFAULT_RULES;
-  const store = new GameStore(dataDir, { now: () => clock().getTime() });
-  const host = new HostAuthority(options.hostKey ?? createHostKey());
-  const kickNotices = new Set<string>();
-  let record: GameRecord | null = null;
-  let gameState: GameState | null = null;
-  let hub: SseHub | null = null;
-  let serialQueue: Promise<void> = Promise.resolve();
-
-  const publish = (): void => hub?.broadcast();
-  const lobby = new LobbyManager({
-    now: () => clock().getTime(),
-    onChange: publish,
-    ...(options.playerId === undefined ? {} : { createPlayerId: options.playerId }),
-  });
-
-  function viewFor(sessionId: string): ServerView {
-    if (gameState !== null) {
-      return buildView({
-        state: gameState,
-        sessionId,
-        hostSessionId: host.sessionId,
-        ...(hub === null ? {} : { connectedSessionIds: hub.connectedSessionIds() }),
-      });
-    }
-    return buildView({
-      lobbyPlayers: lobby.getPlayers(),
-      sessionId,
-      hostSessionId: host.sessionId,
-      notice: kickNotices.has(sessionId) ? 'kicked' : null,
-    });
-  }
-
-  hub = new SseHub({
-    getView: viewFor,
-    onConnectionChange: (sessionId, connected) => lobby.setConnected(sessionId, connected),
-  });
-
-  function enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const result = serialQueue.then(work, work);
-    serialQueue = result.then(() => undefined, () => undefined);
-    return result;
-  }
-
-  async function appendEvent(event: GameEvent, reply: FastifyReply): Promise<FastifyReply> {
-    if (record === null || gameState === null) return sendError(reply, 'no_game');
-    const applied = applyGameEvent(gameState, event, rules);
-    if (!applied.ok) {
-      const code = engineErrorCode(applied.error);
-      return sendError(reply, code);
-    }
-    const nextRecord: GameRecord = { ...record, events: [...record.events, event] };
-    await store.writeCurrent(nextRecord);
-    record = nextRecord;
-    gameState = applied.value;
-    if (gameState.status === 'finished' || gameState.status === 'cancelled') {
-      await store.archive(record.gameId);
-    }
-    publish();
-    return sendSuccess(reply);
-  }
+  const store = new RoomStore(dataDir, { now: () => clock().getTime() });
+  const hostKeyFactory = typeof options.hostKey === 'function'
+    ? options.hostKey
+    : options.hostKey === undefined ? createHostKey : () => options.hostKey as string;
+  const registryOptions: RegistryOptions = {
+    store,
+    now: clock,
+    rules,
+    hostKey: hostKeyFactory,
+    ...(options.roomCode === undefined ? {} : { roomCode: options.roomCode }),
+    ...(options.playerId === undefined ? {} : { playerId: options.playerId }),
+  };
+  const registry = new RoomRegistry(registryOptions);
+  const gameId = options.gameId ?? randomUUID;
+  const deckFactory = options.deckFactory ?? shuffledDeck;
 
   function makeEventTime(): string {
     return clock().toISOString();
@@ -192,25 +142,29 @@ export function createApp(options: AppOptions = {}) {
     return playerId;
   }
 
+  // Looks up the room named in the URL, then runs the handler with the caller's session.
+  function inRoom(
+    request: FastifyRequest<RoomParams>,
+    reply: FastifyReply,
+    handler: (room: Room, sessionId: string) => Promise<FastifyReply>,
+  ): Promise<FastifyReply> | FastifyReply {
+    const room = registry.get(request.params.code);
+    if (room === undefined) return sendError(reply, 'room_not_found', 404);
+    const sessionId = getSessionId(request, reply);
+    return room.enqueue(() => handler(room, sessionId));
+  }
+
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Content-Security-Policy', options.development ? DEVELOPMENT_CSP : DEFAULT_CSP);
   });
 
   app.addHook('onReady', async () => {
-    const recovered = await store.load();
-    if (recovered === null) return;
-    if (recovered.state.status === 'finished' || recovered.state.status === 'cancelled') {
-      await store.archive(recovered.record.gameId);
-      return;
-    }
-    record = recovered.record;
-    gameState = recovered.state;
-    lobby.startGame();
+    await registry.load();
+    await registry.migrateLegacy((key) => options.onLegacyHostKey?.(key));
   });
 
   app.addHook('onClose', async () => {
-    lobby.close();
-    hub?.close();
+    registry.close();
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -228,85 +182,119 @@ export function createApp(options: AppOptions = {}) {
     ? sendError(reply, 'bad_request', 404)
     : reply.code(404).send());
 
-  app.get('/', async (request, reply) => {
-    const sessionId = getSessionId(request, reply);
-    const url = new URL(request.raw.url ?? '/', `http://${LOOPBACK_HOST}`);
-    if (url.searchParams.has('host')) {
-      if (!host.claim(sessionId, url.searchParams.get('host'))) return sendError(reply, 'bad_host_key');
-      publish();
-      return reply.code(303).header('Location', '/').send();
-    }
+  // The client app is one page; the room is read from the URL on the client.
+  async function sendPage(reply: FastifyReply): Promise<FastifyReply> {
     const page = await readClientFile(resolve(CLIENT_DIRECTORY, 'index.html'));
     return reply.type('text/html; charset=utf-8').send(page ?? FALLBACK_PAGE);
+  }
+
+  app.get('/', async (request, reply) => {
+    getSessionId(request, reply);
+    return sendPage(reply);
   });
 
-  app.get('/api/events', (request, reply) => {
+  // /r/<code>?host=<key> claims host for that room, then redirects so the key leaves the address bar.
+  app.get<RoomParams>('/r/:code', async (request, reply) => {
     const sessionId = getSessionId(request, reply);
-    if (hub === null || !hub.canOpen) return sendError(reply, 'bad_request', 429);
+    const room = registry.get(request.params.code);
+    const url = new URL(request.raw.url ?? '/', `http://${LOOPBACK_HOST}`);
+    if (url.searchParams.has('host')) {
+      if (room === undefined) return sendError(reply, 'room_not_found', 404);
+      if (!room.host.claim(sessionId, url.searchParams.get('host'))) return sendError(reply, 'bad_host_key');
+      room.publish();
+      return reply.code(303).header('Location', `/r/${room.code}`).send();
+    }
+    return sendPage(reply);
+  });
+
+  app.post('/api/rooms', async (request, reply) => {
+    const sessionId = getSessionId(request, reply);
+    const created = await registry.create();
+    created.room.host.assign(sessionId);
+    created.room.publish();
+    return reply.code(200).send({ roomCode: created.roomCode, hostKey: created.hostKey });
+  });
+
+  app.get<RoomParams>('/api/rooms/:code', async (request, reply) => {
+    getSessionId(request, reply);
+    const room = registry.get(request.params.code);
+    if (room === undefined) return sendError(reply, 'room_not_found', 404);
+    return reply.code(200).send({ ok: true, roomCode: room.code });
+  });
+
+  app.delete<RoomParams>('/api/rooms/:code', async (request, reply) => {
+    const sessionId = getSessionId(request, reply);
+    const room = registry.get(request.params.code);
+    if (room === undefined) return sendError(reply, 'room_not_found', 404);
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    await registry.delete(room.code);
+    return sendSuccess(reply);
+  });
+
+  app.get<RoomParams>('/api/rooms/:code/events', (request, reply) => {
+    const room = registry.get(request.params.code);
+    if (room === undefined) return sendError(reply, 'room_not_found', 404);
+    const sessionId = getSessionId(request, reply);
+    if (!room.hub.canOpen) return sendError(reply, 'bad_request', 429);
     reply.hijack();
-    hub.open(sessionId, reply.raw);
+    room.hub.open(sessionId, reply.raw);
     return reply;
   });
 
-  app.post('/api/host/claim', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
+  app.post<RoomParams>('/api/rooms/:code/host/claim', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['key']) || typeof body.key !== 'string') return sendError(reply, 'bad_request');
-    if (!host.claim(sessionId, body.key)) return sendError(reply, 'bad_host_key');
-    publish();
+    if (!room.host.claim(sessionId, body.key)) return sendError(reply, 'bad_host_key');
+    room.publish();
     return sendSuccess(reply);
   }));
 
-  app.post('/api/lobby/join', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
+  app.post<RoomParams>('/api/rooms/:code/lobby/join', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['name'])) return sendError(reply, 'bad_request');
     const normalized = normalizePlayerName(body.name);
-    if (normalized === null && lobby.findBySession(sessionId) === undefined) return sendError(reply, 'invalid_name');
-    const result = lobby.join(sessionId, normalized);
+    if (normalized === null && room.lobby.findBySession(sessionId) === undefined) return sendError(reply, 'invalid_name');
+    const result = room.lobby.join(sessionId, normalized);
     if (!result.ok) return sendError(reply, result.error);
-    if (hub?.connectedSessionIds().has(sessionId)) lobby.setConnected(sessionId, true);
-    kickNotices.delete(sessionId);
-    publish();
+    if (room.hub.connectedSessionIds().has(sessionId)) room.lobby.setConnected(sessionId, true);
+    room.kickNotices.delete(sessionId);
+    room.publish();
     return sendSuccess(reply);
   }));
 
-  app.post('/api/lobby/leave', async (request, reply) => enqueue(async () => {
-    const result = lobby.leave(getSessionId(request, reply));
+  app.post<RoomParams>('/api/rooms/:code/lobby/leave', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    const result = room.lobby.leave(sessionId);
     return result.ok ? sendSuccess(reply) : sendError(reply, result.error);
   }));
 
-  app.post('/api/lobby/ready', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
+  app.post<RoomParams>('/api/rooms/:code/lobby/ready', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['ready']) || typeof body.ready !== 'boolean') {
       return sendError(reply, 'bad_request');
     }
-    const result = lobby.setReady(sessionId, body.ready);
+    const result = room.lobby.setReady(sessionId, body.ready);
     return result.ok ? sendSuccess(reply) : sendError(reply, result.error);
   }));
 
-  app.post('/api/lobby/kick', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (!host.isHost(sessionId)) return sendError(reply, 'not_host');
+  app.post<RoomParams>('/api/rooms/:code/lobby/kick', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['playerId']) || typeof body.playerId !== 'string') {
       return sendError(reply, 'bad_request');
     }
-    const result = lobby.kick(body.playerId);
+    const result = room.lobby.kick(body.playerId);
     if (!result.ok) return sendError(reply, result.error);
-    kickNotices.add(result.value);
-    publish();
+    room.kickNotices.add(result.value);
+    room.publish();
     return sendSuccess(reply);
   }));
 
-  app.post('/api/game/start', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (!host.isHost(sessionId)) return sendError(reply, 'not_host');
-    if (lobby.currentPhase !== 'lobby') return sendError(reply, 'game_in_progress');
-    const lobbyPlayers = lobby.getPlayers();
+  app.post<RoomParams>('/api/rooms/:code/game/start', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    if (room.lobby.currentPhase !== 'lobby') return sendError(reply, 'game_in_progress');
+    const lobbyPlayers = room.lobby.getPlayers();
     if (lobbyPlayers.length < MIN_PLAYERS || lobbyPlayers.length > MAX_PLAYERS) return sendError(reply, 'bad_player_count');
-    if (!lobby.allReady()) return sendError(reply, 'not_all_ready');
+    if (!room.lobby.allReady()) return sendError(reply, 'not_all_ready');
 
     const players: GamePlayer[] = lobbyPlayers.map(({ playerId, sessionId: playerSessionId, name }, seat) => ({
       seat,
@@ -316,111 +304,106 @@ export function createApp(options: AppOptions = {}) {
     }));
     const initial = createInitialGameState(players, rules);
     if (!initial.ok) return sendError(reply, engineErrorCode(initial.error));
-    const deck = options.deckFactory?.() ?? shuffledDeck();
-    const event: GameEvent = { type: 'match_started', matchIndex: 1, starterSeat: 0, deck, at: makeEventTime() };
+    const event: GameEvent = { type: 'match_started', matchIndex: 1, starterSeat: 0, deck: deckFactory(), at: makeEventTime() };
     const applied = applyGameEvent(initial.value, event, rules);
     if (!applied.ok) return sendError(reply, engineErrorCode(applied.error));
-    const nextRecord: GameRecord = {
+    await room.startGame({
       schemaVersion: 1,
-      gameId: (options.gameId ?? randomUUID)(),
+      gameId: gameId(),
       createdAt: makeEventTime(),
       players,
       events: [event],
-    };
-    await store.writeCurrent(nextRecord);
-    record = nextRecord;
-    gameState = applied.value;
-    lobby.startGame();
-    publish();
+    }, applied.value);
     return sendSuccess(reply);
   }));
 
-  app.post('/api/game/action', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (record === null || gameState === null) return sendError(reply, 'no_game');
-    const seat = gameState.seats.find((candidate) => candidate.sessionId === sessionId && !candidate.released);
+  app.post<RoomParams>('/api/rooms/:code/game/action', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    const state = room.currentState;
+    if (state === null) return sendError(reply, 'no_game');
+    const seat = state.seats.find((candidate) => candidate.sessionId === sessionId && !candidate.released);
     if (seat === undefined) return sendError(reply, 'not_in_lobby');
     const action = parsePlayerAction(request.body);
     if (action === null) return sendError(reply, 'bad_request');
-    const event = createPlayerEvent(gameState, seat.seat, action, makeEventTime());
+    const event = createPlayerEvent(state, seat.seat, action, makeEventTime());
     if (!event.ok) return sendError(reply, engineErrorCode(event.error));
-    return appendEvent(event.value, reply);
+    const error = await room.commit(event.value);
+    return error === null ? sendSuccess(reply) : sendError(reply, error);
   }));
 
-  app.post('/api/game/next-match', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (!host.isHost(sessionId)) return sendError(reply, 'not_host');
-    if (gameState === null || gameState.status !== 'active') return sendError(reply, 'no_game');
-    const match = gameState.currentMatch;
+  app.post<RoomParams>('/api/rooms/:code/game/next-match', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    const state = room.currentState;
+    if (state === null || state.status !== 'active') return sendError(reply, 'no_game');
+    const match = state.currentMatch;
     if (match === null || match.status !== 'ended') return sendError(reply, 'bad_request');
     const event: GameEvent = {
       type: 'match_started',
       matchIndex: match.matchIndex + 1,
-      starterSeat: nextStarterSeat(gameState),
-      deck: options.deckFactory?.() ?? shuffledDeck(),
+      starterSeat: nextStarterSeat(state),
+      deck: deckFactory(),
       at: makeEventTime(),
     };
-    return appendEvent(event, reply);
+    const error = await room.commit(event);
+    return error === null ? sendSuccess(reply) : sendError(reply, error);
   }));
 
-  app.post('/api/host/skip', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (!host.isHost(sessionId)) return sendError(reply, 'not_host');
-    if (gameState === null || gameState.status !== 'active' || gameState.currentMatch === null) return sendError(reply, 'no_game');
-    const currentSeat = gameState.currentMatch.turn.seat;
-    const hostSeat = gameState.seats.find((seat) => seat.sessionId === sessionId && !seat.released);
+  app.post<RoomParams>('/api/rooms/:code/host/skip', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    const state = room.currentState;
+    if (state === null || state.status !== 'active' || state.currentMatch === null) return sendError(reply, 'no_game');
+    const currentSeat = state.currentMatch.turn.seat;
+    const hostSeat = state.seats.find((seat) => seat.sessionId === sessionId && !seat.released);
     if (hostSeat?.seat === currentSeat) return sendError(reply, 'not_your_turn');
-    return appendEvent({ type: 'turn_skipped', seat: currentSeat, at: makeEventTime() }, reply);
+    const error = await room.commit({ type: 'turn_skipped', seat: currentSeat, at: makeEventTime() });
+    return error === null ? sendSuccess(reply) : sendError(reply, error);
   }));
 
-  app.post('/api/host/release-seat', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (!host.isHost(sessionId)) return sendError(reply, 'not_host');
+  app.post<RoomParams>('/api/rooms/:code/host/release-seat', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['seat']) || !validSeat(body.seat)) return sendError(reply, 'bad_request');
-    if (gameState === null || gameState.status !== 'active') return sendError(reply, 'no_game');
-    const seat = gameState.seats.find((candidate) => candidate.seat === body.seat);
+    const state = room.currentState;
+    if (state === null || state.status !== 'active') return sendError(reply, 'no_game');
+    const seat = state.seats.find((candidate) => candidate.seat === body.seat);
     if (seat === undefined) return sendError(reply, 'bad_request');
-    if (hub?.connectedSessionIds().has(seat.sessionId)) return sendError(reply, 'seat_connected');
-    return appendEvent({ type: 'seat_released', seat: body.seat, at: makeEventTime() }, reply);
+    if (room.hub.connectedSessionIds().has(seat.sessionId)) return sendError(reply, 'seat_connected');
+    const error = await room.commit({ type: 'seat_released', seat: body.seat, at: makeEventTime() });
+    return error === null ? sendSuccess(reply) : sendError(reply, error);
   }));
 
-  app.post('/api/game/claim-seat', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
+  app.post<RoomParams>('/api/rooms/:code/game/claim-seat', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['seat']) || !validSeat(body.seat)) return sendError(reply, 'bad_request');
-    if (gameState === null || gameState.status !== 'active') return sendError(reply, 'no_game');
-    if (gameState.seats.some((seat) => seat.sessionId === sessionId && !seat.released)) return sendError(reply, 'already_seated');
-    const seat = gameState.seats.find((candidate) => candidate.seat === body.seat);
+    const state = room.currentState;
+    if (state === null || state.status !== 'active') return sendError(reply, 'no_game');
+    if (state.seats.some((seat) => seat.sessionId === sessionId && !seat.released)) return sendError(reply, 'already_seated');
+    const seat = state.seats.find((candidate) => candidate.seat === body.seat);
     if (seat === undefined || !seat.released) return sendError(reply, 'seat_not_released');
-    const playerId = makePlayerId(gameState.seats.map((candidate) => candidate.playerId));
-    return appendEvent({ type: 'seat_claimed', seat: body.seat, sessionId, playerId, at: makeEventTime() }, reply);
+    const playerId = makePlayerId(state.seats.map((candidate) => candidate.playerId));
+    const error = await room.commit({ type: 'seat_claimed', seat: body.seat, sessionId, playerId, at: makeEventTime() });
+    return error === null ? sendSuccess(reply) : sendError(reply, error);
   }));
 
-  app.post('/api/host/cancel', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (!host.isHost(sessionId)) return sendError(reply, 'not_host');
-    if (gameState === null || gameState.status !== 'active') return sendError(reply, 'no_game');
-    return appendEvent({ type: 'game_cancelled', at: makeEventTime() }, reply);
+  app.post<RoomParams>('/api/rooms/:code/host/cancel', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    const state = room.currentState;
+    if (state === null || state.status !== 'active') return sendError(reply, 'no_game');
+    const error = await room.commit({ type: 'game_cancelled', at: makeEventTime() });
+    return error === null ? sendSuccess(reply) : sendError(reply, error);
   }));
 
-  app.post('/api/game/back-to-lobby', async (request, reply) => enqueue(async () => {
-    const sessionId = getSessionId(request, reply);
-    if (!host.isHost(sessionId)) return sendError(reply, 'not_host');
-    if (record === null || gameState === null) return sendError(reply, 'no_game');
-    if (gameState.status === 'active') return sendError(reply, 'bad_request');
-    await store.archive(record.gameId);
-    const players = gameState.seats.map(({ seat, playerId, sessionId: playerSessionId, name }) => ({
+  app.post<RoomParams>('/api/rooms/:code/game/back-to-lobby', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    const state = room.currentState;
+    if (state === null) return sendError(reply, 'no_game');
+    if (state.status === 'active') return sendError(reply, 'bad_request');
+    const players = state.seats.map(({ seat, playerId, sessionId: playerSessionId, name }) => ({
       seat,
       playerId,
       sessionId: playerSessionId,
       name,
     }));
-    lobby.returnToLobby(players, hub?.connectedSessionIds() ?? new Set<string>());
-    record = null;
-    gameState = null;
-    kickNotices.clear();
-    publish();
+    await room.returnToLobby(players);
     return sendSuccess(reply);
   }));
 

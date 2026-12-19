@@ -1,13 +1,15 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { GameEvent, GamePlayer, GameRecord } from '../shared/types.js';
 import { buildDeck } from '../engine/cards.js';
-import { GameStore } from './store.js';
+import { RoomStore, type StoredRoom } from './store.js';
 
 const TIME = '2026-11-30T00:00:00.000Z';
 const GAME_ID = '123e4567-e89b-42d3-a456-426614174000';
+const ROOM_CODE = 'ABCDEF';
+const HASH = '0'.repeat(64);
 const directories: string[] = [];
 
 async function createTempDirectory(): Promise<string> {
@@ -27,35 +29,44 @@ function gameRecord(): GameRecord {
   return { schemaVersion: 1, gameId: GAME_ID, createdAt: TIME, players, events: [event] };
 }
 
+function roomFile(game: GameRecord | null): StoredRoom {
+  return { schemaVersion: 2, roomCode: ROOM_CODE, hostKeyHash: HASH, createdAt: TIME, game };
+}
+
+async function writeRoomText(directory: string, text: string): Promise<void> {
+  await mkdir(join(directory, 'rooms'), { recursive: true });
+  await writeFile(join(directory, 'rooms', `${ROOM_CODE}.json`), text, 'utf8');
+}
+
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-describe('GameStore', () => {
-  it('loads Fixture D with three matches and an unfinished pending table', async () => {
+describe('RoomStore', () => {
+  it('loads a room that holds Fixture D with three matches and an unfinished pending table', async () => {
     const directory = await createTempDirectory();
-    const fixture = await readFile(new URL('../../fixtures/games/01-recovery-in-progress.json', import.meta.url), 'utf8');
-    await writeFile(join(directory, 'current.json'), fixture, 'utf8');
-    const recovered = await new GameStore(directory).load();
+    const fixture = JSON.parse(await readFile(new URL('../../fixtures/games/01-recovery-in-progress.json', import.meta.url), 'utf8')) as GameRecord;
+    await new RoomStore(directory).writeRoom(roomFile(fixture));
+    const [loaded] = await new RoomStore(directory).loadRooms();
 
-    expect(recovered?.state.matches).toHaveLength(2);
-    expect(recovered?.state.currentMatch?.matchIndex).toBe(3);
-    expect(recovered?.state.currentMatch?.pending?.groups).toEqual([['2s', '3s', '4s']]);
-    expect(recovered?.state.seats[3]?.sessionId).toBe('ffffffffffffffffffffffffffffffff');
-    expect(recovered?.record.events.some(({ type }) => type === 'turn_skipped')).toBe(true);
+    expect(loaded?.state?.matches).toHaveLength(2);
+    expect(loaded?.state?.currentMatch?.matchIndex).toBe(3);
+    expect(loaded?.state?.currentMatch?.pending?.groups).toEqual([['2s', '3s', '4s']]);
+    expect(loaded?.state?.seats[3]?.sessionId).toBe('ffffffffffffffffffffffffffffffff');
+    expect(loaded?.room.game?.events.some(({ type }) => type === 'turn_skipped')).toBe(true);
   });
 
   it('loads a finished game fixture', async () => {
     const directory = await createTempDirectory();
-    const fixture = await readFile(new URL('../../fixtures/games/02-game-finished.json', import.meta.url), 'utf8');
-    await writeFile(join(directory, 'current.json'), fixture, 'utf8');
-    const recovered = await new GameStore(directory).load();
+    const fixture = JSON.parse(await readFile(new URL('../../fixtures/games/02-game-finished.json', import.meta.url), 'utf8')) as GameRecord;
+    await new RoomStore(directory).writeRoom(roomFile(fixture));
+    const [loaded] = await new RoomStore(directory).loadRooms();
 
-    expect(recovered?.state.status).toBe('finished');
-    expect(recovered?.state.winnerSeat).not.toBeNull();
+    expect(loaded?.state?.status).toBe('finished');
+    expect(loaded?.state?.winnerSeat).not.toBeNull();
   });
 
-  it('quarantines each malformed Fixture D file without deleting its contents', async () => {
+  it('quarantines each malformed Fixture D file as a room file without deleting its contents', async () => {
     const names = [
       '03-corrupt-truncated.json',
       '04-corrupt-unknown-event.json',
@@ -66,13 +77,13 @@ describe('GameStore', () => {
     for (const name of names) {
       const directory = await createTempDirectory();
       const fixture = await readFile(new URL(`../../fixtures/games/${name}`, import.meta.url), 'utf8');
-      await writeFile(join(directory, 'current.json'), fixture, 'utf8');
-      const store = new GameStore(directory, { now: () => 1234, warn: () => undefined });
+      await writeRoomText(directory, fixture);
+      const store = new RoomStore(directory, { now: () => 1234, warn: () => undefined });
 
-      expect(await store.load()).toBeNull();
-      const quarantined = (await readdir(directory)).find((file) => file.startsWith('current.corrupt-'));
-      expect(quarantined).toBe('current.corrupt-1234.json');
-      expect(await readFile(join(directory, quarantined!), 'utf8')).toBe(fixture);
+      expect(await store.loadRooms()).toEqual([]);
+      const quarantined = (await readdir(join(directory, 'rooms'))).find((file) => file.includes('.corrupt-'));
+      expect(quarantined).toBe(`${ROOM_CODE}.corrupt-1234.json`);
+      expect(await readFile(join(directory, 'rooms', quarantined!), 'utf8')).toBe(fixture);
     }
   });
 
@@ -82,62 +93,93 @@ describe('GameStore', () => {
     for (let index = 0; index < 10_000; index += 1) {
       record.events.push({ type: 'turn_skipped', seat: index % 3, at: TIME });
     }
-    const store = new GameStore(directory);
-    await store.writeCurrent(record);
+    const store = new RoomStore(directory);
+    await store.writeRoom(roomFile(record));
     const startedAt = performance.now();
 
-    const recovered = await store.load();
+    const [loaded] = await store.loadRooms();
 
-    expect(recovered?.record.events).toHaveLength(10_001);
+    expect(loaded?.room.game?.events).toHaveLength(10_001);
     expect(performance.now() - startedAt).toBeLessThan(1_000);
   });
 
-  it('atomically writes and replays the same game record', async () => {
+  it('atomically writes a room and replays the same game record', async () => {
     const directory = await createTempDirectory();
-    const store = new GameStore(directory);
+    const store = new RoomStore(directory);
     const record = gameRecord();
 
-    await store.writeCurrent(record);
-    const recovered = await store.load();
+    await store.writeRoom(roomFile(record));
+    const [loaded] = await store.loadRooms();
 
-    expect(recovered?.record).toEqual(record);
-    expect(recovered?.state.currentMatch?.deck).toEqual(buildDeck().slice(27));
-    expect(await readdir(directory)).toEqual(['current.json']);
+    expect(loaded?.room.game).toEqual(record);
+    expect(loaded?.state?.currentMatch?.deck).toEqual(buildDeck().slice(27));
+    expect(await readdir(join(directory, 'rooms'))).toEqual([`${ROOM_CODE}.json`]);
   });
 
-  it('quarantines truncated or invalid event logs without overwriting them', async () => {
+  it('keeps a room without a game', async () => {
     const directory = await createTempDirectory();
-    const warning: string[] = [];
-    const store = new GameStore(directory, { now: () => 1_800_000_000_000, warn: (message) => warning.push(message) });
-    await writeFile(join(directory, 'current.json'), '{"schemaVersion":', 'utf8');
+    const store = new RoomStore(directory);
+    await store.writeRoom(roomFile(null));
+    const loaded = await store.loadRooms();
 
-    expect(await store.load()).toBeNull();
-    expect(await readdir(directory)).toEqual(['current.corrupt-1800000000000.json']);
-    expect(await readFile(join(directory, 'current.corrupt-1800000000000.json'), 'utf8')).toBe('{"schemaVersion":');
-    expect(warning).toHaveLength(1);
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]?.room.game).toBeNull();
+    expect(loaded[0]?.state).toBeNull();
   });
 
   it('quarantines a structurally valid log whose event fails replay validation', async () => {
     const directory = await createTempDirectory();
-    const store = new GameStore(directory, { now: () => 1234, warn: () => undefined });
+    const store = new RoomStore(directory, { now: () => 1234, warn: () => undefined });
     const invalid = gameRecord();
     const event = invalid.events[0];
     if (event?.type !== 'match_started') throw new Error('Expected a match start event.');
     invalid.events[0] = { ...event, deck: [...event.deck.slice(0, -1), event.deck[0]!] };
-    await writeFile(join(directory, 'current.json'), JSON.stringify(invalid), 'utf8');
+    await store.writeRoom(roomFile(invalid));
 
-    expect(await store.load()).toBeNull();
-    expect(await readdir(directory)).toEqual(['current.corrupt-1234.json']);
+    expect(await store.loadRooms()).toEqual([]);
+    expect(await readdir(join(directory, 'rooms'))).toEqual([`${ROOM_CODE}.corrupt-1234.json`]);
   });
 
-  it('archives by rename and leaves no current game file', async () => {
+  it('removes a room file on delete and ignores files that are not room files', async () => {
     const directory = await createTempDirectory();
-    const store = new GameStore(directory);
-    await store.writeCurrent(gameRecord());
+    const store = new RoomStore(directory);
+    await store.writeRoom(roomFile(null));
+    await writeFile(join(directory, 'rooms', 'notes.txt'), 'bukan room', 'utf8');
 
-    await store.archive(GAME_ID);
+    expect(await store.loadRooms()).toHaveLength(1);
+    await store.removeRoom(ROOM_CODE);
+    expect(await store.loadRooms()).toEqual([]);
+    expect(await readdir(join(directory, 'rooms'))).toEqual(['notes.txt']);
+  });
+
+  it('archives a game by id and keeps the first copy', async () => {
+    const directory = await createTempDirectory();
+    const store = new RoomStore(directory);
+    await store.archiveGame(gameRecord());
+    await store.archiveGame(gameRecord());
 
     expect(await readFile(join(directory, 'archive', `${GAME_ID}.json`), 'utf8')).toContain(GAME_ID);
-    await expect(readFile(join(directory, 'current.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readdir(join(directory, 'archive'))).toEqual([`${GAME_ID}.json`]);
+  });
+
+  it('reads the old single-game file and quarantines it when it is invalid', async () => {
+    const directory = await createTempDirectory();
+    const warning: string[] = [];
+    const store = new RoomStore(directory, { now: () => 1_800_000_000_000, warn: (message) => warning.push(message) });
+    await writeFile(join(directory, 'current.json'), '{"schemaVersion":', 'utf8');
+
+    expect(await store.readLegacyGame()).toBeNull();
+    expect(await readdir(directory)).toEqual(['current.corrupt-1800000000000.json']);
+    expect(warning).toHaveLength(1);
+  });
+
+  it('reads a valid old single-game file and can retire it', async () => {
+    const directory = await createTempDirectory();
+    const store = new RoomStore(directory);
+    await writeFile(join(directory, 'current.json'), JSON.stringify(gameRecord()), 'utf8');
+
+    expect((await store.readLegacyGame())?.gameId).toBe(GAME_ID);
+    await store.retireLegacyGame();
+    expect(await readdir(directory)).toEqual(['current.migrated.json']);
   });
 });

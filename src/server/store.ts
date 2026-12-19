@@ -1,20 +1,32 @@
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { ROOM_FILE_SCHEMA_VERSION } from '../shared/constants.js';
 import type { GameRecord, GameState } from '../shared/types.js';
 import { buildDeck, type CardId } from '../engine/cards.js';
 import { reduceGame } from '../engine/reducer.js';
-import { parseGameRecord } from './validation.js';
+import { isRecord, parseGameRecord } from './validation.js';
 
-export interface StoredGame {
-  record: GameRecord;
-  state: GameState;
+// Room file: <dataDir>/rooms/<roomCode>.json. The game record is null when the room has no game.
+export interface StoredRoom {
+  schemaVersion: typeof ROOM_FILE_SCHEMA_VERSION;
+  roomCode: string;
+  hostKeyHash: string;
+  createdAt: string;
+  game: GameRecord | null;
+}
+
+export interface LoadedRoom {
+  room: StoredRoom;
+  state: GameState | null;
 }
 
 interface StoreOptions {
   now?: () => number;
   warn?: (message: string) => void;
 }
+
+const ROOM_FILE_PATTERN = /^([A-Z2-9]{6}|LEGACY)\.json$/;
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -35,53 +47,142 @@ function hasValidCardLocations(state: GameState): boolean {
     buildDeck().every((card) => unique.has(card));
 }
 
-export class GameStore {
-  readonly currentPath: string;
-  private readonly dataDir: string;
+// Returns the state a stored record replays to, or null when the record is invalid.
+export function replayGameRecord(record: GameRecord): GameState | null {
+  const reduced = reduceGame(record);
+  if (!reduced.ok || !hasValidCardLocations(reduced.value)) return null;
+  return reduced.value;
+}
+
+function parseStoredRoom(value: unknown, fileCode: string): StoredRoom | null {
+  if (!isRecord(value)) return null;
+  if (value.schemaVersion !== ROOM_FILE_SCHEMA_VERSION) return null;
+  if (value.roomCode !== fileCode) return null;
+  if (typeof value.hostKeyHash !== 'string' || !/^[0-9a-f]{64}$/.test(value.hostKeyHash)) return null;
+  if (typeof value.createdAt !== 'string') return null;
+  let game: GameRecord | null = null;
+  if (value.game !== null) {
+    const parsed = parseGameRecord(value.game);
+    if (parsed === null) return null;
+    game = parsed;
+  }
+  return {
+    schemaVersion: ROOM_FILE_SCHEMA_VERSION,
+    roomCode: fileCode,
+    hostKeyHash: value.hostKeyHash,
+    createdAt: value.createdAt,
+    game,
+  };
+}
+
+export class RoomStore {
+  readonly roomsDir: string;
+  readonly archiveDir: string;
+  readonly legacyPath: string;
   private readonly now: () => number;
   private readonly warn: (message: string) => void;
 
-  constructor(dataDir: string, options: StoreOptions = {}) {
-    this.dataDir = dataDir;
-    this.currentPath = join(dataDir, 'current.json');
+  constructor(private readonly dataDir: string, options: StoreOptions = {}) {
+    this.roomsDir = join(dataDir, 'rooms');
+    this.archiveDir = join(dataDir, 'archive');
+    this.legacyPath = join(dataDir, 'current.json');
     this.now = options.now ?? Date.now;
     this.warn = options.warn ?? ((message) => console.warn(message));
   }
 
-  async load(): Promise<StoredGame | null> {
+  async loadRooms(): Promise<LoadedRoom[]> {
+    let names: string[];
+    try {
+      names = await readdir(this.roomsDir);
+    } catch (error) {
+      if (isMissing(error)) return [];
+      throw error;
+    }
+
+    const loaded: LoadedRoom[] = [];
+    for (const name of names) {
+      const match = ROOM_FILE_PATTERN.exec(name);
+      if (match === null) continue;
+      const path = join(this.roomsDir, name);
+      const room = await this.readRoomFile(path, match[1]!);
+      if (room === null) {
+        const corruptPath = await this.quarantine(path, match[1]!);
+        this.warn(`Invalid room file moved to ${corruptPath}.`);
+        continue;
+      }
+      const state = room.game === null ? null : replayGameRecord(room.game);
+      if (room.game !== null && state === null) {
+        const corruptPath = await this.quarantine(path, match[1]!);
+        this.warn(`Room game does not replay; moved to ${corruptPath}.`);
+        continue;
+      }
+      loaded.push({ room, state });
+    }
+    return loaded;
+  }
+
+  async writeRoom(room: StoredRoom): Promise<void> {
+    await mkdir(this.roomsDir, { recursive: true });
+    await this.writeAtomic(join(this.roomsDir, `${room.roomCode}.json`), JSON.stringify(room));
+  }
+
+  async removeRoom(roomCode: string): Promise<void> {
+    try {
+      await unlink(join(this.roomsDir, `${roomCode}.json`));
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+    }
+  }
+
+  async archiveGame(record: GameRecord): Promise<void> {
+    await mkdir(this.archiveDir, { recursive: true });
+    const path = join(this.archiveDir, `${record.gameId}.json`);
+    if (await this.exists(path)) return;
+    await this.writeAtomic(path, JSON.stringify(record));
+  }
+
+  // Reads the single game file used before rooms existed, if it is still there.
+  async readLegacyGame(): Promise<GameRecord | null> {
     let text: string;
     try {
-      text = await readFile(this.currentPath, 'utf8');
+      text = await readFile(this.legacyPath, 'utf8');
     } catch (error) {
       if (isMissing(error)) return null;
       throw error;
     }
-
-    let stored: StoredGame | null = null;
+    let record: GameRecord | null = null;
     try {
       const parsed = parseGameRecord(JSON.parse(text) as unknown);
-      if (parsed !== null) {
-        const reduced = reduceGame(parsed);
-        if (reduced.ok && hasValidCardLocations(reduced.value)) {
-          stored = { record: parsed, state: reduced.value };
-        }
-      }
+      if (parsed !== null && replayGameRecord(parsed) !== null) record = parsed;
     } catch {
-      stored = null;
+      record = null;
     }
-
-    if (stored !== null) return stored;
-    const corruptPath = await this.quarantine();
-    this.warn(`Invalid current game moved to ${corruptPath}.`);
+    if (record !== null) return record;
+    const corruptPath = await this.quarantine(this.legacyPath, 'current');
+    this.warn(`Invalid legacy game moved to ${corruptPath}.`);
     return null;
   }
 
-  async writeCurrent(record: GameRecord): Promise<void> {
-    await mkdir(this.dataDir, { recursive: true });
-    const temporaryPath = join(this.dataDir, `.current-${randomUUID()}.tmp`);
+  // Renames the old single-game file so it is migrated only once.
+  async retireLegacyGame(): Promise<void> {
+    const target = join(this.dataDir, 'current.migrated.json');
+    await rename(this.legacyPath, target);
+  }
+
+  private async readRoomFile(path: string, fileCode: string): Promise<StoredRoom | null> {
     try {
-      await writeFile(temporaryPath, JSON.stringify(record), { encoding: 'utf8', flag: 'wx' });
-      await rename(temporaryPath, this.currentPath);
+      const text = await readFile(path, 'utf8');
+      return parseStoredRoom(JSON.parse(text) as unknown, fileCode);
+    } catch {
+      return null;
+    }
+  }
+
+  private async writeAtomic(path: string, content: string): Promise<void> {
+    const temporaryPath = join(dirname(path), `.write-${randomUUID()}.tmp`);
+    try {
+      await writeFile(temporaryPath, content, { encoding: 'utf8', flag: 'wx' });
+      await rename(temporaryPath, path);
     } finally {
       try {
         await unlink(temporaryPath);
@@ -91,26 +192,18 @@ export class GameStore {
     }
   }
 
-  async archive(gameId: string): Promise<void> {
-    const archiveDir = join(this.dataDir, 'archive');
-    const archivePath = join(archiveDir, `${gameId}.json`);
-    await mkdir(archiveDir, { recursive: true });
-    if (await this.exists(archivePath)) {
-      if (await this.exists(this.currentPath)) throw new Error(`Archive already exists for game ${gameId}.`);
-      return;
-    }
-    await rename(this.currentPath, archivePath);
-  }
-
-  private async quarantine(): Promise<string> {
-    const baseEpoch = this.now();
-    let epoch = baseEpoch;
-    let target = join(this.dataDir, `current.corrupt-${epoch}.json`);
+  private async quarantine(path: string, label: string): Promise<string> {
+    const base = this.now();
+    let epoch = base;
+    let target = join(this.roomsDir, `${label}.corrupt-${epoch}.json`);
+    if (path === this.legacyPath) target = join(this.dataDir, `current.corrupt-${epoch}.json`);
     while (await this.exists(target)) {
       epoch += 1;
-      target = join(this.dataDir, `current.corrupt-${epoch}.json`);
+      target = path === this.legacyPath
+        ? join(this.dataDir, `current.corrupt-${epoch}.json`)
+        : join(this.roomsDir, `${label}.corrupt-${epoch}.json`);
     }
-    await rename(this.currentPath, target);
+    await rename(path, target);
     return target;
   }
 

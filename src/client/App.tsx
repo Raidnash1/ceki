@@ -1,12 +1,79 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { GameTable } from './components/GameTable.js';
+import { Home } from './components/Home.js';
 import { Lobby } from './components/Lobby.js';
+import { RoomBar } from './components/RoomBar.js';
+import { roomExists, setActiveRoom } from './api.js';
 import { useServerView } from './hooks/useServerView.js';
 import { clearActiveGameKey } from './hand-order.js';
 import { id } from './i18n/id.js';
 
+const ROOM_PATH = /^\/r\/([A-Za-z0-9]{1,12})\/?$/;
+
+export function roomCodeFromPath(pathname: string): string | null {
+  const match = ROOM_PATH.exec(pathname);
+  return match === null ? null : match[1]!.toUpperCase();
+}
+
 export function App() {
-  const { view, connection } = useServerView();
+  const roomCode = roomCodeFromPath(window.location.pathname);
+  // Room renders its own shell, because its header depends on the connection state.
+  return roomCode === null ? <Shell><Home /></Shell> : <Room roomCode={roomCode} />;
+}
+
+function Shell({ children, connection, inGame }: {
+  children: React.ReactNode;
+  connection?: 'connecting' | 'connected' | 'reconnecting';
+  inGame?: boolean;
+}) {
+  const connectionText = connection === undefined
+    ? null
+    : connection === 'connected'
+      ? id.connection.connected
+      : connection === 'reconnecting' ? id.connection.reconnecting : id.connection.connecting;
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main">{id.app.skipToContent}</a>
+      <header className={`app-header${inGame ? ' app-header--game' : ''}`}>
+        <div className="header-inner">
+          <a className="brand" href="/" aria-label={id.app.brand}>
+            <span className="brand-mark" aria-hidden="true">C</span>
+            <span className="brand-name">{id.app.brand}</span>
+            <span className="brand-tagline">{id.app.tagline}</span>
+          </a>
+          {connectionText !== null && connection !== undefined && (
+            <div className={`connection-indicator connection-indicator--${connection}`} role="status">
+              <span className="connection-dot" aria-hidden="true" />
+              <span>{connectionText}</span>
+            </div>
+          )}
+        </div>
+      </header>
+      <main className={`page-wrap${inGame ? ' page-wrap--game' : ''}`} id="main" tabIndex={-1}>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+function Room({ roomCode }: { roomCode: string }) {
+  const [exists, setExists] = useState<boolean | null>(null);
+  const { view, connection, deleted } = useServerView(roomCode);
+
+  useEffect(() => {
+    setActiveRoom(roomCode);
+    return () => setActiveRoom(null);
+  }, [roomCode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    roomExists(roomCode).then(
+      (found) => { if (!cancelled) setExists(found); },
+      () => { if (!cancelled) setExists(false); },
+    );
+    return () => { cancelled = true; };
+  }, [roomCode]);
+
   useEffect(() => {
     if (view?.phase !== 'lobby') return;
     try {
@@ -16,62 +83,60 @@ export function App() {
     }
   }, [view?.phase]);
 
-  const connectionText = connection === 'connected'
-    ? id.connection.connected
-    : connection === 'reconnecting' ? id.connection.reconnecting : id.connection.connecting;
+  if (deleted || exists === false) {
+    return (
+      <Shell>
+        <section className="loading-panel panel" role="status">
+          <h1>{deleted ? id.room.deletedTitle : id.room.notFoundTitle}</h1>
+          <p>{deleted ? id.room.deletedDescription : id.room.notFoundDescription}</p>
+          <a className="button button--primary" href="/">{id.room.backHome}</a>
+        </section>
+      </Shell>
+    );
+  }
 
+  if (view === null) {
+    return (
+      <Shell connection={connection}>
+        <section className="loading-panel panel" role="status">
+          <span className="loading-mark" aria-hidden="true">♣</span>
+          <p>{id.room.loading}</p>
+        </section>
+      </Shell>
+    );
+  }
+
+  const inGame = view.phase === 'in_game';
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main">{id.app.skipToContent}</a>
-      <header className={`app-header${view?.phase === 'in_game' ? ' app-header--game' : ''}`}>
-        <div className="header-inner">
-          <a className="brand" href="/" aria-label={id.app.brand}>
-            <span className="brand-mark" aria-hidden="true">C</span>
-            <span className="brand-name">{id.app.brand}</span>
-            <span className="brand-tagline">{id.app.tagline}</span>
-          </a>
-          <div className={`connection-indicator connection-indicator--${connection}`} role="status">
-            <span className="connection-dot" aria-hidden="true" />
-            <span>{connectionText}</span>
-          </div>
-        </div>
-      </header>
-
+    <Shell connection={connection} inGame={inGame}>
       {connection === 'reconnecting' && (
         <div className="reconnect-banner" role="status" aria-live="polite">
           {id.connection.reconnecting}
         </div>
       )}
-
-      <main className={`page-wrap${view?.phase === 'in_game' ? ' page-wrap--game' : ''}`} id="main" tabIndex={-1}>
-        {view === null ? (
-          <section className="loading-panel panel" role="status">
-            <span className="loading-mark" aria-hidden="true">♣</span>
-            <p>{id.connection.waiting}</p>
+      <RoomBar roomCode={roomCode} isHost={view.viewer.isHost} />
+      {view.phase === 'lobby' ? (
+        <>
+          <section className="welcome-panel">
+            <div className="welcome-copy">
+              <p className="section-kicker">{id.app.eyebrow}</p>
+              <h1>{id.app.title}</h1>
+              <p>{id.app.description}</p>
+              {view.viewer.isHost && <span className="host-badge">{id.app.hostBadge}</span>}
+            </div>
+            <div className="card-stack" aria-hidden="true">
+              <span className="decorative-card decorative-card--back" />
+              <span className="decorative-card decorative-card--middle" />
+              <span className="decorative-card decorative-card--front"><span>C</span></span>
+              <span className="decorative-spark decorative-spark--one">✦</span>
+              <span className="decorative-spark decorative-spark--two">✦</span>
+            </div>
           </section>
-        ) : view.phase === 'lobby' ? (
-          <>
-            <section className="welcome-panel">
-              <div className="welcome-copy">
-                <p className="section-kicker">{id.app.eyebrow}</p>
-                <h1>{id.app.title}</h1>
-                <p>{id.app.description}</p>
-                {view.viewer.isHost && <span className="host-badge">{id.app.hostBadge}</span>}
-              </div>
-              <div className="card-stack" aria-hidden="true">
-                <span className="decorative-card decorative-card--back" />
-                <span className="decorative-card decorative-card--middle" />
-                <span className="decorative-card decorative-card--front"><span>C</span></span>
-                <span className="decorative-spark decorative-spark--one">✦</span>
-                <span className="decorative-spark decorative-spark--two">✦</span>
-              </div>
-            </section>
-            <Lobby view={view} />
-          </>
-        ) : (
-          <GameTable view={view} />
-        )}
-      </main>
-    </div>
+          <Lobby view={view} />
+        </>
+      ) : (
+        <GameTable view={view} />
+      )}
+    </Shell>
   );
 }

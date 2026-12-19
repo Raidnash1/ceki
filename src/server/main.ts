@@ -1,13 +1,17 @@
-import { APP_NAME } from '../shared/constants.js';
+import { APP_NAME, LEGACY_ROOM_CODE } from '../shared/constants.js';
 import { createApp, parseBindHost, parsePort } from './app.js';
-import { createHostKey } from './host.js';
 
-const hostKey = createHostKey();
-const app = createApp({ hostKey });
+const bindHost = parseBindHost(process.env.CEKI_BIND_HOST);
+const port = parsePort(process.env.PORT);
+const app = createApp({
+  onLegacyHostKey: (key) => {
+    console.log(`${APP_NAME} host URL untuk room ${LEGACY_ROOM_CODE}: http://${bindHost}:${port}/r/${LEGACY_ROOM_CODE}?host=${key}`);
+  },
+});
 
 try {
-  const address = await app.listen({ host: parseBindHost(process.env.CEKI_BIND_HOST), port: parsePort(process.env.PORT) });
-  console.log(`${APP_NAME} host URL: ${address}/?host=${hostKey}`);
+  await app.listen({ host: parseBindHost(process.env.CEKI_BIND_HOST), port });
+  console.log(`${APP_NAME} berjalan di http://${bindHost}:${port}`);
 } catch (error) {
   app.log.error(error);
   process.exitCode = 1;
