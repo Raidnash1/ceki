@@ -38,7 +38,7 @@ Tidak dibangun dan tidak dibuatkan placeholder UI-nya:
 - Login, akun, OAuth, atau pendaftaran.
 - Mengelola, menjalankan, atau mengonfigurasi cloudflared atau tunnel apa pun.
 - Penonton (pengunjung tanpa kursi).
-- Chat, emoji reaksi, suara.
+- Chat dan emoji reaksi.
 - Timer giliran, giliran otomatis, status "away" otomatis, atau aksi otomatis lain untuk pemain AFK.
 - Kick pemain di tengah game, pemindahan host, atau undo.
 - Hint Jago, hint combo, peringatan Explosion, penyusunan atau pengelompokan Hand otomatis.
@@ -599,6 +599,18 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 4. Tidak ada elemen yang menandai kartu Discard yang bisa diambil, tidak ada indikator Jago, dan tidak ada peringatan Explosion.
 5. Pesan error server tampil dalam bahasa Indonesia dekat aksi yang gagal, dan hilang saat aksi berikutnya.
 6. Pada layar 1280 px lebar, semua elemen di butir 1 terlihat tanpa scroll horizontal. Scroll vertikal hanya boleh untuk Discard yang panjang.
+
+### F16. Suara (Sebaiknya)
+
+1. Suara berbunyi pada dua kejadian: giliran pemain berpindah ke kursi milik pemain yang sedang membuka halaman (giliran sendiri dimulai), dan ada pemain yang status Ceki-nya diumumkan server.
+2. Suara default menyala saat pertama kali membuka room.
+3. Tidak ada tombol bisu di v1. Suara selalu aktif sesuai default, dan pemain mematikannya lewat pengaturan perangkat atau browser.
+4. Suara hanya diputar setelah pemain pernah menekan sesuatu di halaman, karena browser memblokir suara otomatis. Sebelum itu, suara diam tanpa pesan error.
+5. Suara tidak diputar saat pertama kali menerima tampilan awal (misalnya saat baru masuk room atau refresh), hanya saat ada perubahan yang memicu kejadian di atas.
+6. Suara berasal dari file lokal di `dist/client`. Tidak ada permintaan ke jaringan untuk mengambil suara (sesuai bagian 9, pemeriksaan offline).
+7. Bunyi tidak memberi petunjuk permainan yang melanggar STYLE.md bagian 2 butir 3. Setiap kejadian suara juga punya penanda visual, sehingga status tidak hanya bergantung pada suara.
+
+**Test wajib.** Logika penentuan kejadian (giliran berpindah ke sesi, Ceki diumumkan) berupa fungsi murni dengan test. Pemutaran suara diuji dengan elemen audio palsu.
 
 ## 8. Arsitektur dan stack
 
