@@ -1834,6 +1834,24 @@ input:focus-visible {
 }
 
 /* Friendlier room and home screens */
+.how-to,
+.room-bar,
+.spectator-notice {
+  padding: var(--space-5) var(--space-6);
+}
+
+.how-to {
+  margin-top: var(--space-5);
+}
+
+.how-to > .section-kicker {
+  margin-bottom: var(--space-2);
+}
+
+.how-to li {
+  line-height: var(--line-body);
+}
+
 .how-to ol {
   display: grid;
   gap: var(--space-2);
