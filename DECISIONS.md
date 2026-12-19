@@ -31,3 +31,7 @@
 - 2026-12-19 — Halaman room memakai URL `/r/<kode>`. Klaim host lewat `/r/<kode>?host=<kunci>` lalu redirect 303 ke `/r/<kode>`, seperti sebelumnya. URL host lengkap disimpan di `sessionStorage` tab pembuat room saja, supaya bisa disalin setelah room dibuat.
 - 2026-12-19 — Setiap room punya lobby, SSE, dan host sendiri di memori. Kunci host tidak pernah dikirim ke klien selain respons pembuatan room dan URL yang dibuka pemiliknya.
 - 2026-12-19 — `main.ts` tetap memanggil `listen({ host: parseBindHost(process.env.CEKI_BIND_HOST) ... })` secara langsung, karena `scripts/check-offline.ts` memeriksa pola itu.
+- 2026-12-19 — Suara (F16) dibuat dengan Web Audio API langsung di browser, tanpa file audio. Tidak ada permintaan jaringan dan tidak ada aset yang perlu dibundel.
+- 2026-12-19 — Penentuan suara berupa fungsi murni `soundCues(previous, next)`. Tampilan pertama dan tampilan ulang yang tidak berubah tidak memutar suara, sehingga refresh dan reconnect tidak membunyikan apa pun.
+- 2026-12-19 — Konteks audio dibuat setelah interaksi pertama di halaman (pointerdown, keydown, touchstart), karena browser memblokir audio sebelum itu.
+- 2026-12-19 — Tidak ada tombol bisu di v1, sesuai keputusan pemilik. Suara mengikuti default menyala.

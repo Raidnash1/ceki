@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GameTable } from './components/GameTable.js';
 import { Home } from './components/Home.js';
 import { Lobby } from './components/Lobby.js';
@@ -7,6 +7,9 @@ import { roomExists, setActiveRoom } from './api.js';
 import { useServerView } from './hooks/useServerView.js';
 import { clearActiveGameKey } from './hand-order.js';
 import { id } from './i18n/id.js';
+import type { ServerView } from '../shared/types.js';
+import { soundCues } from './sound/cues.js';
+import { installAudioUnlock, playCue } from './sound/player.js';
 
 const ROOM_PATH = /^\/r\/([A-Za-z0-9]{1,12})\/?$/;
 
@@ -17,6 +20,7 @@ export function roomCodeFromPath(pathname: string): string | null {
 
 export function App() {
   const roomCode = roomCodeFromPath(window.location.pathname);
+  useEffect(() => installAudioUnlock(), []);
   // Room renders its own shell, because its header depends on the connection state.
   return roomCode === null ? <Shell><Home /></Shell> : <Room roomCode={roomCode} />;
 }
@@ -59,6 +63,15 @@ function Shell({ children, connection, inGame }: {
 function Room({ roomCode }: { roomCode: string }) {
   const [exists, setExists] = useState<boolean | null>(null);
   const { view, connection, deleted } = useServerView(roomCode);
+  const previousView = useRef<ServerView | null>(null);
+
+  // Play the cues for this change only; the first view and repeated views stay silent.
+  useEffect(() => {
+    if (view === null) return;
+    const previous = previousView.current;
+    previousView.current = view;
+    for (const cue of soundCues(previous, view)) playCue(cue);
+  }, [view]);
 
   useEffect(() => {
     setActiveRoom(roomCode);
