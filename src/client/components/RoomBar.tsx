@@ -15,6 +15,16 @@ export function RoomBar({ roomCode, isHost }: RoomBarProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inviteUrl = `${window.location.origin}/r/${roomCode}`;
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  async function copyInvite(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+  }
 
   function dismissHostUrl(): void {
     clearHostUrl(roomCode);
@@ -42,6 +52,12 @@ export function RoomBar({ roomCode, isHost }: RoomBarProps) {
         <div className="room-invite">
           <p className="section-kicker">{id.room.inviteLabel}</p>
           <code className="mono">{inviteUrl}</code>
+          <div className="room-invite-actions">
+            <button className="button button--secondary" type="button" onClick={() => void copyInvite()}>
+              {copyState === 'copied' ? id.room.copied : id.room.copy}
+            </button>
+            {copyState === 'failed' && <span className="field-help">{id.room.copyFailed}</span>}
+          </div>
         </div>
         {isHost && (
           <div className="room-host-actions">

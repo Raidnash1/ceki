@@ -1832,3 +1832,23 @@ input:focus-visible {
   margin-top: var(--space-4);
   padding-top: var(--space-4);
 }
+
+/* Friendlier room and home screens */
+.how-to ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+}
+
+.room-invite-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.spectator-notice {
+  margin-bottom: var(--space-4);
+}

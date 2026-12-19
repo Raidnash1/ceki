@@ -64,6 +64,13 @@ export function Home() {
 
       {error !== null && <p className="inline-error" role="alert">{error}</p>}
 
+      <section className="panel how-to" aria-label={id.home.stepsTitle}>
+        <p className="section-kicker">{id.home.stepsTitle}</p>
+        <ol>
+          {id.home.stepsList.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+      </section>
+
       <div className="home-grid">
         <section className="panel action-panel">
           <p className="section-kicker">{id.home.createTitle}</p>

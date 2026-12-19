@@ -148,7 +148,15 @@ function Room({ roomCode }: { roomCode: string }) {
           <Lobby view={view} />
         </>
       ) : (
-        <GameTable view={view} />
+        <>
+          {view.viewer.seat === null && (
+            <section className="panel spectator-notice" role="status">
+              <p className="section-kicker">{id.room.spectatorTitle}</p>
+              <p className="field-help">{id.room.spectatorDescription}</p>
+            </section>
+          )}
+          <GameTable view={view} />
+        </>
       )}
     </Shell>
   );
