@@ -46,14 +46,13 @@ Tidak dibangun dan tidak dibuatkan placeholder UI-nya:
 - Antarmuka riwayat game atau replay.
 - Lebih dari 4 pemain, varian aturan lain, atau konfigurasi aturan lewat UI.
 - Pengiriman data ke luar komputer pemilik (telemetry, analytics, font atau skrip dari CDN).
-- Desain mobile-first. Layar sempit tidak dijamin di v1 (lihat bagian 9).
 
 ## 3. Alur penggunaan utama
 
 Skenario nyata, 4 pemain: pemilik dan tiga teman.
 
-1. **[Di luar aplikasi]** Pemilik menjalankan `npm start`. Konsol mencetak URL host: `http://127.0.0.1:8787/?host=<kunci>`.
-2. **[Di luar aplikasi]** Pemilik menjalankan cloudflared tunnel ke `http://127.0.0.1:8787` dan mengirim URL publik tunnel (tanpa kunci host) ke tiga teman lewat chat mereka.
+1. **[Di luar aplikasi]** Pemilik menjalankan server dengan `CEKI_BIND_HOST=172.21.0.1 npm start` pada setup saat ini. `172.21.0.1` adalah gateway host untuk Docker network NPM `thanos-network`; bila gateway berubah, pemilik memakai alamat gateway aktual. Konsol mencetak URL host: `http://172.21.0.1:8787/?host=<kunci>`.
+2. **[Di luar aplikasi]** Proxy host NPM untuk `ceki.thanosproject.web.id` meneruskan HTTP ke gateway host yang sama pada port 8787. Cloudflared tetap diarahkan ke NPM. Pemilik mengirim `https://ceki.thanosproject.web.id/` (tanpa kunci host) ke tiga teman; mereka cukup membuka domain itu. Tidak ada login, jadi siapa pun yang mengetahui domain dapat mencoba bergabung.
 3. **[Di dalam]** Pemilik membuka aplikasi dan memilih "Buat room". Server membuat room dengan kode 6 karakter dan kunci host. Pemilik otomatis menjadi host room itu dan masuk ruang tunggu. Layar menampilkan kode room dan URL host berkunci, dengan pesan bahwa URL host tidak dibagikan. Teman memasukkan kode room atau membuka `/r/<kode>`.
 4. **[Di dalam]** Tiga teman membuka URL tunnel, mengisi nama, dan masuk ruang tunggu. Masing-masing menekan Siap. Pemilik juga menekan Siap.
 5. **[Di dalam]** Pemilik menekan Mulai. Server mengocok deck dan membagi 7 kartu per pemain. Pemain pertama di kursi 0 mulai.
@@ -604,6 +603,17 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 5. Pesan error server tampil dalam bahasa Indonesia dekat aksi yang gagal, dan hilang saat aksi berikutnya.
 6. Pada layar 1280 px lebar, semua elemen di butir 1 terlihat tanpa scroll horizontal. Scroll vertikal hanya boleh untuk Discard yang panjang.
 
+### F17. Tampilan mobile (Sebaiknya)
+
+1. Pada lebar 360 px sampai 430 px (ponsel), semua layar bisa dipakai tanpa scroll horizontal.
+2. Semua tombol dan kontrol yang bisa ditekan berukuran minimal 44 x 44 px.
+3. Hand sendiri tetap besar dan mudah ditekan. Jika tidak muat dalam satu baris, Hand bisa digeser horizontal, dan setiap kartu tetap terlihat rank dan suit-nya.
+4. Meja (Table semua pemain, Discard, Deck) tersusun vertikal di ponsel. Urutan informasi sama dengan tampilan desktop.
+5. Kontrol host (Lewati giliran, Lepas kursi, Batalkan game) tetap dipisahkan dari aksi pemain, dengan jarak yang cukup agar tidak tertekan tidak sengaja.
+6. Semua fitur F1 sampai F16 tetap berfungsi di ponsel. Tidak ada fitur yang hanya tersedia di desktop.
+
+**Test wajib.** Pemeriksaan lebar layar 360 px pada layar lobi, meja, dan hasil dilakukan secara manual oleh pemilik, dan dicatat di `PROGRESS.md`. Tidak ada test otomatis untuk tata letak.
+
 ## 8. Arsitektur dan stack
 
 ### 8.1 Pilihan
@@ -646,12 +656,12 @@ Test berada di sebelah modul (`*.test.ts`). `src/engine` tidak boleh meng-import
 |---|---|
 | `npm run dev` | Satu perintah menjalankan server dan klien dengan hot reload di `http://127.0.0.1:8787`. Agent boleh memakai Vite dalam mode middleware atau dua proses, dan mencatat pilihannya di `DECISIONS.md`. |
 | `npm run build` | Membangun klien ke `dist/client` dan server ke `dist/server`. |
-| `npm start` | Menjalankan hasil build. Server bind hanya ke `127.0.0.1` pada port `PORT` (default `DEFAULT_PORT`), menyajikan klien, mencetak URL host. |
+| `npm start` | Menjalankan hasil build. Server bind ke IP IPv4 `CEKI_BIND_HOST` (default `127.0.0.1`) pada port `PORT` (default `DEFAULT_PORT`), menyajikan klien, mencetak URL host. Nilai wildcard `0.0.0.0` ditolak. |
 | `npm test` | Semua test (unit, integrasi, simulasi, smoke). |
 | `npm run typecheck` | `tsc --noEmit` untuk server dan klien. |
 | `npm run lint` | ESLint. |
 
-Alamat bind tidak bisa diubah lewat env. Cloudflared berjalan di laptop yang sama dan meneruskan ke port lokal.
+Untuk akses melalui NPM Docker, set `CEKI_BIND_HOST` ke IP gateway host pada Docker network bersama NPM (saat ini `172.21.0.1`) dan set upstream NPM ke alamat/port yang sama. Jangan bind ke `0.0.0.0`; development tetap loopback. Cloudflared dan NPM tetap dikelola di luar aplikasi.
 
 ### 8.4 API
 
@@ -694,7 +704,7 @@ Kode error: `room_not_found`, `invalid_name`, `name_taken`, `room_full`, `game_i
 - **Simulasi:** pemain acak yang hanya memilih aksi legal (pembantu test, bukan fitur produk). Seed tetap, minimal 200 game per jalankan, untuk 3 dan 4 pemain. Memeriksa invarian: 52 kartu tepat satu tempat, setiap game berakhir, skor yang diturunkan dari log sama dengan skor yang dihitung bertahap, view tidak membocorkan.
 - **Integrasi server:** `fastify.inject` untuk F1 sampai F3 dan F11 sampai F13, dengan jam palsu, direktori data sementara, dan suntikan urutan deck.
 - **Smoke end-to-end:** `scripts/smoke.ts` menjalankan server pada port acak dan direktori sementara, membuka 3 klien HTTP dan SSE yang memainkan satu game sampai selesai dengan deck tersuntik, lalu memeriksa hasil.
-- **Offline:** `scripts/check-offline.ts` memindai `dist/client` dan gagal bila ada URL `http://` atau `https://` ke host eksternal (selain URL namespace standar) dan memeriksa bahwa server hanya bind ke `127.0.0.1`.
+- **Offline:** `scripts/check-offline.ts` memindai `dist/client` dan gagal bila ada URL `http://` atau `https://` ke host eksternal, dengan dua pengecualian yang ditulis eksplisit di skrip: URL namespace standar (misal `http://www.w3.org/...`) dan teks pesan error bawaan React yang berawalan `https://react.dev/errors/`. Pengecualian kedua hanya berlaku untuk teks di dalam bundle, bukan untuk request apa pun: `fetch`, XHR, `import`, `<script src>`, `<link href>`, dan `url(...)` ke host eksternal tetap membuat pemeriksaan gagal. Skrip memeriksa default loopback serta penggunaan `CEKI_BIND_HOST` tervalidasi di production; wildcard tidak diperbolehkan.
 - Test tidak boleh menyentuh direktori data asli.
 
 ## 9. Non-fungsional
@@ -702,10 +712,10 @@ Kode error: `room_not_found`, `invalid_name`, `name_taken`, `room_full`, `game_i
 - **Skala:** satu game, 3 sampai 4 pemain, maksimal 8 koneksi SSE terbuka (termasuk tab ganda). Log sampai 10.000 event.
 - **Performa:** dari POST aksi diterima sampai view baru terkirim ke semua pemain di bawah 200 ms pada laptop pemilik. Memutar ulang 10.000 event di bawah 1 detik. Pengelompokan Hand 9 kartu di bawah 50 ms.
 - **Tanpa jaringan keluar saat runtime:** server tidak melakukan request ke luar. Klien hanya meminta ke asal yang sama. Font dan aset dibundel lokal. Header `Content-Security-Policy` membatasi sumber ke `'self'` (pengecualian yang dibutuhkan React atau Vite dicatat di `DECISIONS.md`).
-- **Keamanan dasar:** cookie sesi sesuai 5.6. Body JSON divalidasi bentuknya dan dibatasi ukurannya. Nama pemain tidak pernah dirender sebagai HTML mentah. Server bind hanya `127.0.0.1`.
+- **Keamanan dasar:** cookie sesi sesuai 5.6. Body JSON divalidasi bentuknya dan dibatasi ukurannya. Nama pemain tidak pernah dirender sebagai HTML mentah. Server default bind ke `127.0.0.1`; bila memakai NPM Docker, server bind hanya ke IP gateway bridge host yang spesifik dan tidak ke wildcard. Akses publik masuk melalui NPM/tunnel. v1 tidak memiliki login; siapa pun yang mengetahui domain dapat mencoba bergabung, sehingga pemilik hanya membagikannya kepada pemain yang diinginkan dan tidak membagikan URL host berkunci.
 - **Aksesibilitas dasar:** semua aksi bisa dilakukan dengan keyboard. Fokus keyboard selalu terlihat. Status penting (giliran, Ceki, terhubung atau terputus, ada kesalahan) tidak hanya dibedakan warna. Pengumuman giliran dan hasil lewat region `aria-live` (**Sebaiknya**).
 - **Bahasa UI:** Indonesia. Kode, nama file, dan commit dalam bahasa Inggris.
-- **Perangkat:** target utama laptop atau desktop dengan lebar 1280 px ke atas, peramban evergreen terbaru (Chrome, Firefox, Safari). Layar yang lebih sempit tidak dijamin, tetapi tidak boleh ada konten yang terpotong tanpa bisa di-scroll (**Sebaiknya**).
+- **Perangkat:** target utama laptop atau desktop dengan lebar 1280 px ke atas, peramban evergreen terbaru (Chrome, Firefox, Safari). Layar sempit didukung mulai lebar 360 px. Pada lebar di bawah 720 px, tata letak berpindah ke satu kolom (lihat F17).
 
 ## 10. Milestone
 
@@ -713,7 +723,7 @@ Satu sesi agent mengerjakan satu milestone.
 
 **M0. Scaffold.**
 Repo, `package.json`, TypeScript strict, Vite, Fastify, Vitest, ESLint, struktur folder 8.2, `src/shared/constants.ts` lengkap (5.2), `.gitignore` (`data/`, `dist/`, `node_modules/`), `DECISIONS.md`, `PROGRESS.md`. Aturan lint: larang `Math.random` di `src/engine` dan `src/server`; larang impor `fastify`, `react`, `node:fs`, `node:http` di `src/engine`.
-**Selesai:** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` semuanya lulus. `npm start` melayani halaman placeholder di `http://127.0.0.1:8787` dan mencetak URL host. Port tidak bisa diakses dari alamat selain `127.0.0.1` (diperiksa test).
+**Selesai:** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` semuanya lulus. Tanpa `CEKI_BIND_HOST`, `npm start` melayani halaman placeholder di `http://127.0.0.1:8787`; bind default loopback diperiksa oleh test.
 
 **M1. Logika inti murni, bagian kartu dan combo.**
 `cards.ts`, `combos.ts`, `jago.ts`, `ceki.ts`, `grouping.ts` sesuai 6.1 sampai 6.4, 6.7 (bagian Ceki), dan 6.10. Fixture A dan B (lampiran).
@@ -729,7 +739,7 @@ Repo, `package.json`, TypeScript strict, Vite, Fastify, Vitest, ESLint, struktur
 
 **M4. UI dasar dan ruang tunggu.**
 Token visual satu tempat, modul `i18n/id.ts`, hook SSE dengan sambung ulang, klaim host dari URL, F14 butir 1, 2, 6, 7. **Panggil skill desain di awal milestone ini** (lihat `WORKFLOW.md`).
-**Selesai:** `npm run build` lulus. Dua peramban dapat join, menekan Siap, dan host memulai game (diperiksa oleh `scripts/smoke.ts` bagian ruang tunggu). Pemilik memverifikasi tampilan secara manual. Fungsi pembantu UI yang bersifat logika (pemetaan kode error ke teks, penyimpanan urutan Hand) punya unit test.
+**Selesai:** `npm run build` lulus. Tiga sampai empat pemain dari sesi/peramban terpisah dapat join dan menekan Siap; host dapat memulai game saat semua siap (diperiksa oleh `scripts/smoke.ts` bagian ruang tunggu). Pemilik memverifikasi tampilan secara manual. Fungsi pembantu UI yang bersifat logika (pemetaan kode error ke teks, penyimpanan urutan Hand) punya unit test.
 
 **M5. UI meja permainan inti.**
 F15: Hand dengan reorder (drag dan keyboard), Table dan pending semua pemain, Discard, Deck, giliran, aksi Ambil dari Deck, Ambil dari Discard, Turunkan, Tarik kembali, Buang. **Panggil skill desain di awal milestone ini.**
@@ -765,7 +775,6 @@ Tidak boleh dibangun di v1:
 - Kick di tengah game, pemindahan host, undo.
 - Hint Jago atau combo, peringatan Explosion, pengurutan atau pengelompokan Hand otomatis.
 - Antarmuka riwayat game, replay, atau statistik.
-- Desain mobile-first.
 - Konfigurasi aturan lewat UI.
 
 ## 13. Lampiran
