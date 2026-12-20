@@ -120,6 +120,22 @@ function Room({ roomCode }: { roomCode: string }) {
     );
   }
 
+  return <RoomContent view={view} roomCode={roomCode} connection={connection} />;
+}
+
+type RoomConnection = ReturnType<typeof useServerView>['connection'];
+
+// Layar room. Di HP, bagian Meja dan Chat dipisah dengan navigasi bawah; di layar lebar keduanya tampil bersamaan.
+function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCode: string; connection: RoomConnection }) {
+  const [mobileTab, setMobileTab] = useState<'table' | 'chat'>('table');
+  const chatCount = view.social.chat.length;
+  const [seenCount, setSeenCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (mobileTab === 'chat' || seenCount === null) setSeenCount(chatCount);
+  }, [mobileTab, chatCount, seenCount]);
+
+  const unread = mobileTab === 'table' && seenCount !== null ? Math.max(0, chatCount - seenCount) : 0;
   const inGame = view.phase === 'in_game';
   return (
     <Shell connection={connection} inGame={inGame}>
@@ -128,38 +144,61 @@ function Room({ roomCode }: { roomCode: string }) {
           {id.connection.reconnecting}
         </div>
       )}
-      <RoomBar roomCode={roomCode} isHost={view.viewer.isHost} />
-      {view.phase === 'lobby' ? (
-        <>
-          <section className="welcome-panel">
-            <div className="welcome-copy">
-              <p className="section-kicker">{id.app.eyebrow}</p>
-              <h1>{id.app.title}</h1>
-              <p>{id.app.description}</p>
-              {view.viewer.isHost && <span className="host-badge">{id.app.hostBadge}</span>}
-            </div>
-            <div className="card-stack" aria-hidden="true">
-              <span className="decorative-card decorative-card--back" />
-              <span className="decorative-card decorative-card--middle" />
-              <span className="decorative-card decorative-card--front"><span>C</span></span>
-              <span className="decorative-spark decorative-spark--one">✦</span>
-              <span className="decorative-spark decorative-spark--two">✦</span>
-            </div>
-          </section>
-          <Lobby view={view} />
-        </>
-      ) : (
-        <>
-          {view.viewer.seat === null && (
-            <section className="panel spectator-notice" role="status">
-              <p className="section-kicker">{id.room.spectatorTitle}</p>
-              <p className="field-help">{id.room.spectatorDescription}</p>
+      <div className={`room-pane room-pane--table${mobileTab === 'chat' ? ' room-pane--away' : ''}`}>
+        <RoomBar roomCode={roomCode} isHost={view.viewer.isHost} />
+        {view.phase === 'lobby' ? (
+          <>
+            <section className="welcome-panel">
+              <div className="welcome-copy">
+                <p className="section-kicker">{id.app.eyebrow}</p>
+                <h1>{id.app.title}</h1>
+                <p>{id.app.description}</p>
+                {view.viewer.isHost && <span className="host-badge">{id.app.hostBadge}</span>}
+              </div>
+              <div className="card-stack" aria-hidden="true">
+                <span className="decorative-card decorative-card--back" />
+                <span className="decorative-card decorative-card--middle" />
+                <span className="decorative-card decorative-card--front"><span>C</span></span>
+                <span className="decorative-spark decorative-spark--one">✦</span>
+                <span className="decorative-spark decorative-spark--two">✦</span>
+              </div>
             </section>
-          )}
-          <GameTable view={view} />
-        </>
-      )}
-      <ChatPanel social={view.social} />
+            <Lobby view={view} />
+          </>
+        ) : (
+          <>
+            {view.viewer.seat === null && (
+              <section className="panel spectator-notice" role="status">
+                <p className="section-kicker">{id.room.spectatorTitle}</p>
+                <p className="field-help">{id.room.spectatorDescription}</p>
+              </section>
+            )}
+            <GameTable view={view} />
+          </>
+        )}
+      </div>
+      <div className={`room-pane room-pane--chat${mobileTab === 'table' ? ' room-pane--away' : ''}`}>
+        <ChatPanel social={view.social} />
+      </div>
+      <nav className="mobile-tabs" aria-label={id.chat.tabsLabel}>
+        <button
+          className="mobile-tab"
+          type="button"
+          aria-pressed={mobileTab === 'table'}
+          onClick={() => setMobileTab('table')}
+        >
+          {id.chat.tabTable}
+        </button>
+        <button
+          className="mobile-tab"
+          type="button"
+          aria-pressed={mobileTab === 'chat'}
+          onClick={() => setMobileTab('chat')}
+        >
+          {id.chat.tabChat}
+          {unread > 0 && <span className="mobile-tab-badge" aria-label={`${unread} pesan baru`}>{unread}</span>}
+        </button>
+      </nav>
     </Shell>
   );
 }

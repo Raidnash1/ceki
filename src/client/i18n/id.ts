@@ -58,6 +58,8 @@ export const id = {
     ],
   },
   room: {
+    share: 'Bagikan',
+    shareText: (code: string): string => `Ayo main Ceki di room ${code}!`,
     codeLabel: 'Kode room',
     inviteLabel: 'Link untuk teman',
     copy: 'Salin',
@@ -189,6 +191,8 @@ export const id = {
     seatsLabel: 'Kursi pemain dan Table',
     seatLabel: (name: string): string => `Kursi pemain ${name}`,
     turnBadge: 'Giliran',
+    turnBannerDraw: 'Giliranmu: ambil satu kartu dari Deck atau Discard.',
+    turnBannerArrange: 'Giliranmu: turunkan group, tarik kembali, atau buang satu kartu.',
     connected: 'Terhubung',
     disconnected: 'Terputus',
     seatReleased: 'Kursi dilepas',
@@ -243,6 +247,9 @@ export const id = {
     reactionsLabel: 'Kirim reaksi',
     help: 'Satu pesan atau reaksi tiap detik.',
     audience: 'Penonton',
+    tabsLabel: 'Bagian room',
+    tabTable: 'Meja',
+    tabChat: 'Chat',
   },
   errors,
 } as const;
