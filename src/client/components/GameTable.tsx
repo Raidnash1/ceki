@@ -4,9 +4,12 @@ import type { GameView } from '../../shared/types.js';
 import { ApiError, post } from '../api.js';
 import {
   getOrCreateActiveGameKey,
+  loadAutoSort,
   loadHandOrder,
   reconcileHandOrder,
+  saveAutoSort,
   saveHandOrder,
+  sortHandAutomatically,
 } from '../hand-order.js';
 import { id, messageForErrorCode } from '../i18n/id.js';
 import { appendTableGroup } from '../table-groups.js';
@@ -39,6 +42,13 @@ export function GameTable({ view }: GameTableProps) {
       return [];
     }
   });
+  const [autoSort, setAutoSort] = useState<boolean>(() => {
+    try {
+      return loadAutoSort(window.localStorage);
+    } catch {
+      return false;
+    }
+  });
   const [selectedCards, setSelectedCards] = useState<CardId[]>([]);
   const [discardTarget, setDiscardTarget] = useState<CardId | null>(null);
   const [pendingAction, setPendingAction] = useState<GameActionKey | null>(null);
@@ -46,7 +56,10 @@ export function GameTable({ view }: GameTableProps) {
   const match = view.match;
   const ownSeat = view.players.find((player) => player.seat === view.viewer.seat);
   const ownHand = useMemo(() => ownSeat?.hand ?? [], [ownSeat?.hand]);
-  const orderedHand = useMemo(() => reconcileHandOrder(handOrder, ownHand), [handOrder, ownHand]);
+  const orderedHand = useMemo(
+    () => (autoSort ? sortHandAutomatically(ownHand) : reconcileHandOrder(handOrder, ownHand)),
+    [autoSort, handOrder, ownHand],
+  );
   const isOwnTurn = match !== null && view.viewer.seat === match.turn.seat;
   const matchRunning = match?.status === 'running' && view.status === 'active';
   const canDraw = matchRunning && isOwnTurn && match?.turn.phase === 'draw';
@@ -125,6 +138,20 @@ export function GameTable({ view }: GameTableProps) {
     }
   }
 
+  function changeAutoSort(enabled: boolean): void {
+    setAutoSort(enabled);
+    try {
+      saveAutoSort(window.localStorage, enabled);
+    } catch {
+      // Storage may be unavailable; the setting then lasts until reload.
+    }
+  }
+
+  // Saat urutan otomatis aktif, seret-atur dimatikan supaya tidak berebut dengan urutan otomatis.
+  function reorderHand(cards: CardId[]): void {
+    if (!autoSort) setHandOrder(cards);
+  }
+
   function toggleSelectedCard(card: CardId): void {
     setSelectedCards((selected) => selected.includes(card)
       ? selected.filter((candidate) => candidate !== card)
@@ -197,8 +224,10 @@ export function GameTable({ view }: GameTableProps) {
         <HandPanel
           cards={orderedHand}
           selectedCards={selectedCards}
+          autoSort={autoSort}
           onToggleCard={toggleSelectedCard}
-          onReorder={setHandOrder}
+          onReorder={reorderHand}
+          onToggleAutoSort={changeAutoSort}
         />
         <div className="game-controls-column">
           {!ownSeat && <p className="game-no-seat" role="status">{id.game.noSeat}</p>}

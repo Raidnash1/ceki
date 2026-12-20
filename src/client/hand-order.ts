@@ -1,9 +1,10 @@
-import { isCardId, type CardId } from '../engine/cards.js';
+import { CARD_RANKS, CARD_SUITS, isCardId, type CardId } from '../engine/cards.js';
 
 type HandOrderStorage = Pick<Storage, 'getItem' | 'setItem'>;
 type ActiveGameStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 const ACTIVE_GAME_STORAGE_KEY = 'ceki:active-game-key';
+const AUTO_SORT_STORAGE_KEY = 'ceki:auto-sort';
 
 export function getOrCreateActiveGameKey(storage: ActiveGameStorage, createKey: () => string): string {
   const saved = storage.getItem(ACTIVE_GAME_STORAGE_KEY);
@@ -72,4 +73,30 @@ export function moveHandCard(
   const targetIndex = next.indexOf(target);
   next.splice(targetIndex + (placement === 'after' ? 1 : 0), 0, card);
   return next;
+}
+
+// Urutan otomatis: kartu dikelompokkan per jenis (sekop, hati, wajik, keriting), lalu per nomor.
+export function sortHandAutomatically(hand: readonly CardId[]): CardId[] {
+  return [...hand].sort((a, b) => {
+    const suitDifference = CARD_SUITS.indexOf(suitOf(a)) - CARD_SUITS.indexOf(suitOf(b));
+    if (suitDifference !== 0) return suitDifference;
+    return CARD_RANKS.indexOf(rankOf(a)) - CARD_RANKS.indexOf(rankOf(b));
+  });
+}
+
+function suitOf(card: CardId): string {
+  return card.slice(-1);
+}
+
+function rankOf(card: CardId): string {
+  return card.slice(0, -1);
+}
+
+// Status on/off disimpan per browser. Default mati, supaya urutan manual tetap seperti semula.
+export function loadAutoSort(storage: Pick<Storage, 'getItem'>): boolean {
+  return storage.getItem(AUTO_SORT_STORAGE_KEY) === 'on';
+}
+
+export function saveAutoSort(storage: Pick<Storage, 'setItem'>, enabled: boolean): void {
+  storage.setItem(AUTO_SORT_STORAGE_KEY, enabled ? 'on' : 'off');
 }
