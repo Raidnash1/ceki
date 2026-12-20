@@ -3,22 +3,44 @@ import type { SoundCue } from './cues.js';
 // Browsers only allow audio after the user has interacted with the page.
 // Until then, cues are skipped silently.
 let context: AudioContext | null = null;
+let output: AudioNode | null = null;
 let unlocked = false;
 
-const NOTES: Readonly<Record<SoundCue, readonly { frequency: number; start: number }[]>> = {
+interface Note {
+  frequency: number;
+  start: number;
+  length: number;
+}
+
+// Giliran: dua nada naik yang cepat dan terang. Ceki: empat nada naik yang lebih panjang, supaya terdengar berbeda.
+const NOTES: Readonly<Record<SoundCue, readonly Note[]>> = {
   your_turn: [
-    { frequency: 660, start: 0 },
-    { frequency: 880, start: 0.12 },
+    { frequency: 784, start: 0, length: 0.18 },
+    { frequency: 1047, start: 0.16, length: 0.32 },
   ],
   ceki: [
-    { frequency: 523, start: 0 },
-    { frequency: 659, start: 0.12 },
-    { frequency: 784, start: 0.24 },
+    { frequency: 523, start: 0, length: 0.2 },
+    { frequency: 659, start: 0.18, length: 0.2 },
+    { frequency: 784, start: 0.36, length: 0.2 },
+    { frequency: 1047, start: 0.54, length: 0.5 },
   ],
 };
 
-const NOTE_LENGTH = 0.12;
-const GAIN = 0.12;
+// Gelombang segitiga lebih terdengar di speaker HP dibanding sine. Puncak dibatasi kompresor agar tidak pecah.
+const PEAK_GAIN = 0.6;
+const FLOOR_GAIN = 0.0001;
+const ATTACK_SECONDS = 0.01;
+
+function ensureOutput(audio: AudioContext): AudioNode {
+  if (output !== null) return output;
+  const compressor = audio.createDynamicsCompressor();
+  compressor.threshold.value = -12;
+  compressor.knee.value = 6;
+  compressor.ratio.value = 6;
+  compressor.connect(audio.destination);
+  output = compressor;
+  return compressor;
+}
 
 export function installAudioUnlock(target: Document = document): () => void {
   const unlock = (): void => {
@@ -43,20 +65,24 @@ export function installAudioUnlock(target: Document = document): () => void {
 }
 
 export function playCue(cue: SoundCue): void {
-  if (!unlocked || context === null) return;
+  if (!unlocked || context === null || context.state !== 'running') return;
   try {
-    const now = context.currentTime;
+    const audio = context;
+    const destination = ensureOutput(audio);
+    const now = audio.currentTime;
     for (const note of NOTES[cue]) {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = 'sine';
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      const start = now + note.start;
+      const end = start + note.length;
+      oscillator.type = 'triangle';
       oscillator.frequency.value = note.frequency;
-      gain.gain.setValueAtTime(0, now + note.start);
-      gain.gain.linearRampToValueAtTime(GAIN, now + note.start + 0.01);
-      gain.gain.linearRampToValueAtTime(0, now + note.start + NOTE_LENGTH);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(now + note.start);
-      oscillator.stop(now + note.start + NOTE_LENGTH);
+      gain.gain.setValueAtTime(FLOOR_GAIN, start);
+      gain.gain.exponentialRampToValueAtTime(PEAK_GAIN, start + ATTACK_SECONDS);
+      gain.gain.exponentialRampToValueAtTime(FLOOR_GAIN, end);
+      oscillator.connect(gain).connect(destination);
+      oscillator.start(start);
+      oscillator.stop(end);
     }
   } catch {
     // Audio is optional; a failed cue must not break the table.
