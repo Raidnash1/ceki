@@ -15,3 +15,10 @@ createRoot(rootElement).render(
     <App />
   </StrictMode>,
 );
+
+// Service worker hanya untuk build produksi; di pengembangan Vite tetap memuat ulang otomatis.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}
