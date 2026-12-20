@@ -3,10 +3,13 @@ import {
   clearActiveGameKey,
   getOrCreateActiveGameKey,
   handOrderStorageKey,
+  loadAutoSort,
   loadHandOrder,
   moveHandCard,
   reconcileHandOrder,
+  saveAutoSort,
   saveHandOrder,
+  sortHandAutomatically,
 } from './hand-order.js';
 
 function createMemoryStorage(): Storage {
@@ -61,5 +64,30 @@ describe('hand order storage', () => {
 
     storage.setItem(handOrderStorageKey('game'), JSON.stringify(['Kd', 'wrong', 2]));
     expect(loadHandOrder(storage, 'game')).toEqual(['Kd']);
+  });
+});
+
+describe('automatic hand sort', () => {
+  it('groups cards by suit in s, h, d, c order and then by rank', () => {
+    expect(sortHandAutomatically(['Kc', '2h', 'As', '10s', '3h', 'Ad', 'Js'])).toEqual([
+      'As', '10s', 'Js', '2h', '3h', 'Ad', 'Kc',
+    ]);
+  });
+
+  it('does not change the input array', () => {
+    const hand = ['Kc', 'As'] as const;
+    sortHandAutomatically([...hand]);
+    expect([...hand]).toEqual(['Kc', 'As']);
+  });
+
+  it('defaults to off and stores the on/off setting per browser', () => {
+    const storage = createMemoryStorage();
+    expect(loadAutoSort(storage)).toBe(false);
+
+    saveAutoSort(storage, true);
+    expect(loadAutoSort(storage)).toBe(true);
+
+    saveAutoSort(storage, false);
+    expect(loadAutoSort(storage)).toBe(false);
   });
 });

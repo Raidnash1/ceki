@@ -25,26 +25,26 @@ class BrowserSession {
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private buffer = '';
 
-  private constructor(readonly cookie: string, private readonly baseUrl: string) {}
+  private constructor(readonly cookie: string, private readonly baseUrl: string, private readonly roomCode: string) {}
 
-  static async open(baseUrl: string, host = false): Promise<BrowserSession> {
+  static async open(baseUrl: string, roomCode: string, host = false): Promise<BrowserSession> {
     const query = host ? `?host=${HOST_KEY}` : '';
-    const page = await fetch(`${baseUrl}/${query}`, { redirect: 'manual' });
+    const page = await fetch(`${baseUrl}/r/${roomCode}${query}`, { redirect: 'manual' });
     const cookie = page.headers.get('set-cookie')?.split(';', 1)[0];
     if (cookie === undefined || !cookie.startsWith('ceki_sid=')) {
       throw new Error('Browser session did not receive its own cookie.');
     }
     if (host) {
       assert.equal(page.status, 303, 'host URL is claimed and redirected without its key');
-      assert.equal(page.headers.get('location'), '/');
-      const redirected = await fetch(`${baseUrl}/`, { headers: { cookie } });
+      assert.equal(page.headers.get('location'), `/r/${roomCode}`);
+      const redirected = await fetch(`${baseUrl}/r/${roomCode}`, { headers: { cookie } });
       assert.equal(redirected.status, 200);
     } else {
       assert.equal(page.status, 200);
     }
 
-    const session = new BrowserSession(cookie, baseUrl);
-    const response = await fetch(`${baseUrl}/api/events`, {
+    const session = new BrowserSession(cookie, baseUrl, roomCode);
+    const response = await fetch(`${baseUrl}/api/rooms/${roomCode}/events`, {
       headers: { cookie },
       signal: AbortSignal.any([session.controller.signal, AbortSignal.timeout(SSE_HEARTBEAT_MS * 2)]),
     });
@@ -56,7 +56,7 @@ class BrowserSession {
   }
 
   async post(path: string, payload?: object): Promise<void> {
-    const response = await fetch(`${this.baseUrl}${path}`, {
+    const response = await fetch(`${this.baseUrl}/api/rooms/${this.roomCode}${path.slice('/api'.length)}`, {
       method: 'POST',
       headers: {
         cookie: this.cookie,
@@ -101,20 +101,30 @@ class BrowserSession {
   }
 }
 
+// Creates a room the way a visitor does: the creator's own session is not used by the browsers below.
+async function createRoom(baseUrl: string): Promise<string> {
+  const response = await fetch(`${baseUrl}/api/rooms`, { method: 'POST' });
+  assert.equal(response.status, 200, 'a visitor can create a room');
+  const body = await response.json() as { roomCode?: unknown };
+  assert.equal(typeof body.roomCode, 'string');
+  return body.roomCode as string;
+}
+
 async function runLobbySmoke(): Promise<void> {
   const dataDir = await mkdtemp(join(tmpdir(), 'ceki-m4-smoke-'));
   const app = createApp({ dataDir, hostKey: HOST_KEY });
   try {
     const baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
+    const roomCode = await createRoom(baseUrl);
 
-    const host = await BrowserSession.open(baseUrl, true);
+    const host = await BrowserSession.open(baseUrl, roomCode, true);
     clients.push(host);
 
-    const firstPlayer = await BrowserSession.open(baseUrl);
+    const firstPlayer = await BrowserSession.open(baseUrl, roomCode);
     clients.push(firstPlayer);
-    const secondPlayer = await BrowserSession.open(baseUrl);
+    const secondPlayer = await BrowserSession.open(baseUrl, roomCode);
     clients.push(secondPlayer);
-    const thirdPlayer = await BrowserSession.open(baseUrl);
+    const thirdPlayer = await BrowserSession.open(baseUrl, roomCode);
     clients.push(thirdPlayer);
 
     const players = [firstPlayer, secondPlayer, thirdPlayer];
@@ -164,11 +174,12 @@ async function runCompleteGameSmoke(): Promise<void> {
   });
   try {
     const baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
-    const host = await BrowserSession.open(baseUrl, true);
+    const roomCode = await createRoom(baseUrl);
+    const host = await BrowserSession.open(baseUrl, roomCode, true);
     clients.push(host);
     const players = [host];
     for (let seat = 1; seat < MIN_PLAYERS; seat += 1) {
-      const player = await BrowserSession.open(baseUrl);
+      const player = await BrowserSession.open(baseUrl, roomCode);
       players.push(player);
       clients.push(player);
     }

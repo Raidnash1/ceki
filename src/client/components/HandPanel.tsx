@@ -8,15 +8,18 @@ import { cardLabel, PlayingCard } from './PlayingCard.js';
 interface HandPanelProps {
   cards: readonly CardId[];
   selectedCards: readonly CardId[];
+  autoSort: boolean;
   onToggleCard: (card: CardId) => void;
   onReorder: (cards: CardId[]) => void;
+  onToggleAutoSort: (enabled: boolean) => void;
 }
 
-export function HandPanel({ cards, selectedCards, onToggleCard, onReorder }: HandPanelProps) {
+export function HandPanel({ cards, selectedCards, autoSort, onToggleCard, onReorder, onToggleAutoSort }: HandPanelProps) {
   const draggedCard = useRef<CardId | null>(null);
   const suppressClick = useRef(false);
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, card: CardId): void {
+    if (autoSort) return;
     if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     const index = cards.indexOf(card);
     const target = cards[index + (event.key === 'ArrowLeft' ? -1 : 1)];
@@ -32,7 +35,17 @@ export function HandPanel({ cards, selectedCards, onToggleCard, onReorder }: Han
           <p className="section-kicker">{id.game.handEyebrow}</p>
           <h2 id="game-hand-title">{id.game.handTitle}</h2>
         </div>
-        <span className="game-count-badge" aria-live="polite">{id.game.selectedCount(selectedCards.length)}</span>
+        <div className="game-hand-tools">
+          <span className="game-count-badge" aria-live="polite">{id.game.selectedCount(selectedCards.length)}</span>
+          <button
+            className="game-auto-sort"
+            type="button"
+            aria-pressed={autoSort}
+            onClick={() => onToggleAutoSort(!autoSort)}
+          >
+            {id.game.autoSortLabel}: {autoSort ? id.game.autoSortOn : id.game.autoSortOff}
+          </button>
+        </div>
       </header>
       {cards.length === 0 ? (
         <p className="game-empty-hand">{id.game.emptyHand}</p>
@@ -45,7 +58,7 @@ export function HandPanel({ cards, selectedCards, onToggleCard, onReorder }: Han
                 <button
                   className="game-hand-card"
                   type="button"
-                  draggable
+                  draggable={!autoSort}
                   aria-label={cardLabel(card)}
                   aria-describedby="game-hand-help"
                   aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
@@ -83,7 +96,7 @@ export function HandPanel({ cards, selectedCards, onToggleCard, onReorder }: Han
           })}
         </ol>
       )}
-      <p className="game-hand-help" id="game-hand-help">{id.game.handHelp}</p>
+      <p className="game-hand-help" id="game-hand-help">{autoSort ? id.game.handHelpAuto : id.game.handHelp}</p>
     </section>
   );
 }

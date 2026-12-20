@@ -100,6 +100,19 @@ export class SseHub {
     this.bySession.clear();
   }
 
+  // Sends one last message to every open stream, then ends them (used when a room is deleted).
+  closeWith(payload: unknown): void {
+    for (const stream of this.streams) {
+      clearInterval(stream.heartbeat);
+      if (!stream.response.writableEnded) {
+        stream.response.write(`data: ${JSON.stringify(payload)}\n\n`);
+        stream.response.end();
+      }
+    }
+    this.streams.clear();
+    this.bySession.clear();
+  }
+
   private send(stream: Stream): void {
     if (stream.response.destroyed || stream.response.writableEnded) {
       stream.close();

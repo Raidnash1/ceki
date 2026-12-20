@@ -5,7 +5,6 @@ import type {
   LobbyView,
   PublicLobbyPlayerView,
   PublicSeatView,
-  ServerView,
 } from '../shared/types.js';
 import { buildDeck } from './cards.js';
 
@@ -27,7 +26,7 @@ const CARD_ORDER = new Map(buildDeck().map((card, index) => [card, index]));
 
 export function buildView(input: GameViewInput): GameView;
 export function buildView(input: LobbyViewInput): LobbyView;
-export function buildView(input: GameViewInput | LobbyViewInput): ServerView {
+export function buildView(input: GameViewInput | LobbyViewInput): GameView | LobbyView {
   if (!('state' in input)) {
     const players: PublicLobbyPlayerView[] = input.lobbyPlayers.map(({ playerId, name, ready, connected }) => ({
       playerId,

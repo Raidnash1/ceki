@@ -205,4 +205,22 @@ export interface LobbyView {
   notice: 'kicked' | null;
 }
 
-export type ServerView = GameView | LobbyView;
+export interface ChatMessage {
+  id: number;
+  name: string;
+  text: string;
+}
+
+export interface EmojiReaction {
+  id: number;
+  emoji: string;
+  name: string;
+}
+
+// Chat dan reaksi milik room, bukan bagian dari permainan (F18).
+export interface RoomSocial {
+  chat: ChatMessage[];
+  reactions: EmojiReaction[];
+}
+
+export type ServerView = (GameView | LobbyView) & { social: RoomSocial };

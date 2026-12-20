@@ -8,6 +8,19 @@ export class ApiError extends Error {
   }
 }
 
+// The room this page is showing. Game and lobby paths are sent to /api/rooms/<code>/...
+let activeRoom: string | null = null;
+
+export function setActiveRoom(code: string | null): void {
+  activeRoom = code;
+}
+
+export function roomApiPath(path: string): string {
+  if (!path.startsWith('/api/') || path.startsWith('/api/rooms')) return path;
+  if (activeRoom === null) throw new ApiError('room_not_found');
+  return `/api/rooms/${activeRoom}${path.slice('/api'.length)}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -17,17 +30,7 @@ function responseErrorCode(value: unknown): string | null {
   return value.error.code;
 }
 
-export async function post(path: string, payload?: object): Promise<void> {
-  const response = await fetch(path, {
-    method: 'POST',
-    credentials: 'same-origin',
-    ...(payload === undefined ? {} : {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  });
-  if (response.ok) return;
-
+async function errorFrom(response: Response): Promise<ApiError> {
   let code: string | null = null;
   try {
     const body: unknown = await response.json();
@@ -35,5 +38,45 @@ export async function post(path: string, payload?: object): Promise<void> {
   } catch {
     code = null;
   }
-  throw new ApiError(code ?? 'unknown');
+  return new ApiError(code ?? 'unknown');
+}
+
+export async function post(path: string, payload?: object): Promise<void> {
+  const response = await fetch(roomApiPath(path), {
+    method: 'POST',
+    credentials: 'same-origin',
+    ...(payload === undefined ? {} : {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  });
+  if (!response.ok) throw await errorFrom(response);
+}
+
+export interface CreatedRoom {
+  roomCode: string;
+  hostKey: string;
+}
+
+export async function createRoom(): Promise<CreatedRoom> {
+  const response = await fetch('/api/rooms', { method: 'POST', credentials: 'same-origin' });
+  if (!response.ok) throw await errorFrom(response);
+  const body: unknown = await response.json();
+  if (!isRecord(body) || typeof body.roomCode !== 'string' || typeof body.hostKey !== 'string') {
+    throw new ApiError('unknown');
+  }
+  return { roomCode: body.roomCode, hostKey: body.hostKey };
+}
+
+export async function roomExists(code: string): Promise<boolean> {
+  const response = await fetch(`/api/rooms/${encodeURIComponent(code)}`, { credentials: 'same-origin' });
+  if (response.status === 404) return false;
+  if (!response.ok) throw await errorFrom(response);
+  return true;
+}
+
+export async function deleteActiveRoom(): Promise<void> {
+  if (activeRoom === null) throw new ApiError('room_not_found');
+  const response = await fetch(`/api/rooms/${activeRoom}`, { method: 'DELETE', credentials: 'same-origin' });
+  if (!response.ok) throw await errorFrom(response);
 }

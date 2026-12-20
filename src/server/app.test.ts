@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -10,9 +10,12 @@ import { DEFAULT_RULES, MAX_SSE_CONNECTIONS, MIN_PLAYERS } from '../shared/const
 import type { CardId } from '../engine/cards.js';
 import type { GameRecord, ServerView } from '../shared/types.js';
 import { createApp, LOOPBACK_HOST, parseBindHost, type AppOptions } from './app.js';
-import { GameStore } from './store.js';
+import { RoomStore, type StoredRoom } from './store.js';
+import type { GameState } from '../shared/types.js';
 
 const HOST_KEY = 'a'.repeat(32);
+const ROOM = 'ABCDEF';
+const CREATOR_SESSION = 'e'.repeat(32);
 const HOST_SESSION = 'f'.repeat(32);
 const PLAYER_SESSIONS = ['1', '2', '3'].map((digit) => digit.padStart(32, '0'));
 const FOUR_PLAYER_SESSIONS = ['1', '2', '3', '4'].map((digit) => digit.padStart(32, '0'));
@@ -21,6 +24,28 @@ const GAME_ID = '123e4567-e89b-42d3-a456-426614174000';
 const apps: FastifyInstance[] = [];
 const directories: string[] = [];
 let playerIdCounter = 0;
+
+// Room-scoped paths are written without the room prefix; tests run against the room ROOM.
+function roomPath(path: string): string {
+  return path.startsWith('/api/') && !path.startsWith('/api/rooms') ? `/api/rooms/${ROOM}${path.slice(4)}` : path;
+}
+
+async function readRoomFile(dataDir: string): Promise<StoredRoom> {
+  return JSON.parse(await readFile(join(dataDir, 'rooms', `${ROOM}.json`), 'utf8')) as StoredRoom;
+}
+
+async function readGameRecord(dataDir: string): Promise<GameRecord> {
+  const game = (await readRoomFile(dataDir)).game;
+  if (game === null) throw new Error('Expected the room to hold a game.');
+  return game;
+}
+
+async function loadGame(dataDir: string): Promise<{ record: GameRecord; state: GameState } | null> {
+  const rooms = await new RoomStore(dataDir, { warn: () => undefined }).loadRooms();
+  const entry = rooms.find(({ room }) => room.roomCode === ROOM);
+  if (entry === undefined || entry.room.game === null || entry.state === null) return null;
+  return { record: entry.room.game, state: entry.state };
+}
 
 function cookie(sessionId: string): string {
   return `ceki_sid=${sessionId}`;
@@ -37,6 +62,7 @@ async function makeAppAt(dataDir: string, options: AppOptions = {}): Promise<Fas
   const app = createApp({
     dataDir,
     hostKey: HOST_KEY,
+    roomCode: () => ROOM,
     now: () => new Date(TIME),
     gameId: () => GAME_ID,
     playerId: () => String(playerIdCounter++).padStart(8, '0'),
@@ -50,11 +76,14 @@ async function makeAppAt(dataDir: string, options: AppOptions = {}): Promise<Fas
 
 async function makeApp(options: AppOptions = {}): Promise<{ app: FastifyInstance; dataDir: string }> {
   const dataDir = await makeDirectory();
-  return { app: await makeAppAt(dataDir, options), dataDir };
+  const app = await makeAppAt(dataDir, options);
+  const created = await app.inject({ method: 'POST', url: '/api/rooms', headers: { cookie: cookie(CREATOR_SESSION) } });
+  expect(created.statusCode).toBe(200);
+  return { app, dataDir };
 }
 
 function post(app: FastifyInstance, path: string, sessionId: string, payload: object = {}) {
-  return app.inject({ method: 'POST', url: path, payload, headers: { cookie: cookie(sessionId) } });
+  return app.inject({ method: 'POST', url: roomPath(path), payload, headers: { cookie: cookie(sessionId) } });
 }
 
 async function claimHost(app: FastifyInstance, sessionId = HOST_SESSION): Promise<void> {
@@ -137,7 +166,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-describe('M3 HTTP server', () => {
+describe('HTTP server', () => {
   it('issues a session cookie and serves the existing local page with CSP', async () => {
     const { app } = await makeApp();
     const response = await app.inject({ method: 'GET', url: '/' });
@@ -171,15 +200,15 @@ describe('M3 HTTP server', () => {
     const { app } = await makeApp();
     const rootClaim = await app.inject({
       method: 'GET',
-      url: `/?host=${HOST_KEY}`,
+      url: `/r/${ROOM}?host=${HOST_KEY}`,
       headers: { cookie: cookie(HOST_SESSION) },
     });
     expect(rootClaim.statusCode).toBe(303);
-    expect(rootClaim.headers.location).toBe('/');
+    expect(rootClaim.headers.location).toBe(`/r/${ROOM}`);
     expect(rootClaim.body).not.toContain(HOST_KEY);
     const badUrlKey = await app.inject({
       method: 'GET',
-      url: '/?host=wrong',
+      url: `/r/${ROOM}?host=wrong`,
       headers: { cookie: cookie('9'.repeat(32)) },
     });
     expect(badUrlKey.json()).toEqual({ error: { code: 'bad_host_key' } });
@@ -220,7 +249,7 @@ describe('M3 HTTP server', () => {
     const { app, dataDir } = await makeApp();
     await startGame(app);
 
-    const startRecord = JSON.parse(await readFile(join(dataDir, 'current.json'), 'utf8')) as GameRecord;
+    const startRecord = await readGameRecord(dataDir);
     expect(startRecord.events).toHaveLength(1);
     expect(startRecord.events[0]?.type).toBe('match_started');
     if (startRecord.events[0]?.type !== 'match_started') throw new Error('Expected match_started first.');
@@ -235,17 +264,17 @@ describe('M3 HTTP server', () => {
 
     const drawn = await post(app, '/api/game/action', PLAYER_SESSIONS[0]!, { type: 'draw_deck' });
     expect(drawn.statusCode).toBe(200);
-    const afterDraw = JSON.parse(await readFile(join(dataDir, 'current.json'), 'utf8')) as GameRecord;
+    const afterDraw = await readGameRecord(dataDir);
     expect(afterDraw.events).toHaveLength(2);
     expect(afterDraw.events[1]?.type).toBe('drew_from_deck');
 
     const drawnCard = startRecord.events[0].deck[27]!;
     const discarded = await post(app, '/api/game/action', PLAYER_SESSIONS[0]!, { type: 'discard', card: drawnCard });
     expect(discarded.statusCode).toBe(200);
-    const afterDiscard = JSON.parse(await readFile(join(dataDir, 'current.json'), 'utf8')) as GameRecord;
+    const afterDiscard = await readGameRecord(dataDir);
     expect(afterDiscard.events).toHaveLength(3);
     expect(afterDiscard.events[2]?.type).toBe('discarded');
-    expect((await new GameStore(dataDir).load())?.state.currentMatch?.turn.seat).toBe(1);
+    expect((await loadGame(dataDir))?.state.currentMatch?.turn.seat).toBe(1);
   });
 
   it('starts the next match with the ranked starter after a completed match', async () => {
@@ -263,14 +292,14 @@ describe('M3 HTTP server', () => {
     await startGame(app, FOUR_PLAYER_SESSIONS);
     await finishFixtureCekiMatch(app, deck);
 
-    const ended = await new GameStore(dataDir).load();
+    const ended = await loadGame(dataDir);
     if (ended === null) throw new Error('Expected the completed match to be persisted.');
     expect(ended.state.currentMatch?.status).toBe('ended');
     expect(ended.state.status).toBe('active');
     const starterSeat = nextStarterSeat(ended.state);
     expect((await post(app, '/api/game/next-match', HOST_SESSION)).statusCode).toBe(200);
 
-    const next = await new GameStore(dataDir).load();
+    const next = await loadGame(dataDir);
     expect(next?.state.currentMatch?.matchIndex).toBe(2);
     expect(next?.state.currentMatch?.turn.seat).toBe(starterSeat);
   });
@@ -289,7 +318,7 @@ describe('M3 HTTP server', () => {
     expect(cancel.statusCode).toBe(200);
     expect(await readdir(dataDir)).toContain('archive');
     expect(await readFile(join(dataDir, 'archive', `${GAME_ID}.json`), 'utf8')).toContain('game_cancelled');
-    await expect(readFile(join(dataDir, 'current.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await readGameRecord(dataDir)).events.at(-1)?.type).toBe('game_cancelled');
 
     const backToLobby = await post(app, '/api/game/back-to-lobby', HOST_SESSION);
     expect(backToLobby.statusCode).toBe(200);
@@ -304,19 +333,19 @@ describe('M3 HTTP server', () => {
       type: 'discard',
       card: buildDeck()[27],
     });
-    const beforeRestart = await new GameStore(dataDir).load();
+    const beforeRestart = await loadGame(dataDir);
     expect(beforeRestart).not.toBeNull();
     await firstApp.close();
     apps.splice(apps.indexOf(firstApp), 1);
 
-    const recoveredKey = 'b'.repeat(32);
-    const recoveredApp = await makeAppAt(dataDir, { hostKey: recoveredKey });
-    const recovered = await new GameStore(dataDir).load();
+    const recoveredKey = HOST_KEY;
+    const recoveredApp = await makeAppAt(dataDir);
+    const recovered = await loadGame(dataDir);
     expect(recovered?.state).toEqual(beforeRestart?.state);
     expect((await post(recoveredApp, '/api/host/claim', HOST_SESSION, { key: recoveredKey })).statusCode).toBe(200);
     const address = await recoveredApp.listen({ host: LOOPBACK_HOST, port: 0 });
     const controller = new AbortController();
-    const response = await fetch(`${address}/api/events`, {
+    const response = await fetch(`${address}/api/rooms/${ROOM}/events`, {
       headers: { cookie: cookie(PLAYER_SESSIONS[0]!) },
       signal: controller.signal,
     });
@@ -358,13 +387,13 @@ describe('M3 HTTP server', () => {
     for (let index = 0; index < MAX_SSE_CONNECTIONS; index += 1) {
       const controller = new AbortController();
       controllers.push(controller);
-      const response = await fetch(`${address}/api/events`, {
+      const response = await fetch(`${address}/api/rooms/${ROOM}/events`, {
         headers: { cookie: cookie(String(index).padStart(32, '0')) },
         signal: controller.signal,
       });
       expect(response.status).toBe(200);
     }
-    const overflow = await fetch(`${address}/api/events`, {
+    const overflow = await fetch(`${address}/api/rooms/${ROOM}/events`, {
       headers: { cookie: cookie('9'.repeat(32)) },
     });
     expect(overflow.status).toBe(429);
@@ -389,5 +418,111 @@ describe('M3 HTTP server', () => {
     expect(typeof address).not.toBe('string');
     if (address === null || typeof address === 'string') throw new Error('Expected a TCP address.');
     expect(address.address).toBe(LOOPBACK_HOST);
+  });
+});
+
+describe('rooms', () => {
+  const ROOM_TWO = 'GHJKMN';
+  const KEY_ONE = '1'.repeat(32);
+  const KEY_TWO = '2'.repeat(32);
+
+  async function makeTwoRoomApp(dataDir: string, onLegacyHostKey?: (key: string) => void): Promise<FastifyInstance> {
+    const codes = [ROOM, ROOM_TWO];
+    const keys = [KEY_ONE, KEY_TWO];
+    const app = createApp({
+      dataDir,
+      roomCode: () => codes.shift() ?? 'ZZZZZZ',
+      hostKey: () => keys.shift() ?? '3'.repeat(32),
+      now: () => new Date(TIME),
+      gameId: () => GAME_ID,
+      ...(onLegacyHostKey === undefined ? {} : { onLegacyHostKey }),
+    });
+    apps.push(app);
+    await app.ready();
+    return app;
+  }
+
+  it('creates rooms with a six-character code and a host key shown only once', async () => {
+    const dataDir = await makeDirectory();
+    const app = await makeTwoRoomApp(dataDir);
+    const created = await app.inject({ method: 'POST', url: '/api/rooms', headers: { cookie: cookie(CREATOR_SESSION) } });
+
+    expect(created.json()).toEqual({ roomCode: ROOM, hostKey: KEY_ONE });
+    const lookup = await app.inject({ method: 'GET', url: `/api/rooms/${ROOM}` });
+    expect(lookup.json()).toEqual({ ok: true, roomCode: ROOM });
+    expect(lookup.body).not.toContain(KEY_ONE);
+    const missing = await app.inject({ method: 'GET', url: '/api/rooms/ZZZZZZ' });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({ error: { code: 'room_not_found' } });
+  });
+
+  it('keeps rooms separate: lobbies, host keys, and seats do not cross over', async () => {
+    const dataDir = await makeDirectory();
+    const app = await makeTwoRoomApp(dataDir);
+    await app.inject({ method: 'POST', url: '/api/rooms', headers: { cookie: cookie(CREATOR_SESSION) } });
+    await app.inject({ method: 'POST', url: '/api/rooms', headers: { cookie: cookie(PLAYER_SESSIONS[0]!) } });
+
+    const joined = await app.inject({
+      method: 'POST',
+      url: `/api/rooms/${ROOM}/lobby/join`,
+      payload: { name: 'Ayu' },
+      headers: { cookie: cookie(PLAYER_SESSIONS[0]!) },
+    });
+    expect(joined.statusCode).toBe(200);
+    const sameNameElsewhere = await app.inject({
+      method: 'POST',
+      url: `/api/rooms/${ROOM_TWO}/lobby/join`,
+      payload: { name: 'Ayu' },
+      headers: { cookie: cookie(PLAYER_SESSIONS[0]!) },
+    });
+    expect(sameNameElsewhere.statusCode).toBe(200);
+
+    const wrongKey = await app.inject({
+      method: 'POST',
+      url: `/api/rooms/${ROOM_TWO}/host/claim`,
+      payload: { key: KEY_ONE },
+      headers: { cookie: cookie('9'.repeat(32)) },
+    });
+    expect(wrongKey.json()).toEqual({ error: { code: 'bad_host_key' } });
+    const wrongRoomClaim = await app.inject({ method: 'GET', url: `/r/${ROOM_TWO}?host=${KEY_ONE}`, headers: { cookie: cookie('9'.repeat(32)) } });
+    expect(wrongRoomClaim.json()).toEqual({ error: { code: 'bad_host_key' } });
+  });
+
+  it('lets only the host delete a room; a deleted room is gone for everyone', async () => {
+    const dataDir = await makeDirectory();
+    const app = await makeTwoRoomApp(dataDir);
+    await app.inject({ method: 'POST', url: '/api/rooms', headers: { cookie: cookie(CREATOR_SESSION) } });
+
+    const notHost = await app.inject({ method: 'DELETE', url: `/api/rooms/${ROOM}`, headers: { cookie: cookie(PLAYER_SESSIONS[0]!) } });
+    expect(notHost.json()).toEqual({ error: { code: 'not_host' } });
+    expect((await app.inject({ method: 'GET', url: `/api/rooms/${ROOM}` })).statusCode).toBe(200);
+
+    const deleted = await app.inject({ method: 'DELETE', url: `/api/rooms/${ROOM}`, headers: { cookie: cookie(CREATOR_SESSION) } });
+    expect(deleted.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/api/rooms/${ROOM}` })).statusCode).toBe(404);
+    expect(await readdir(join(dataDir, 'rooms'))).toEqual([]);
+  });
+
+  it('migrates the old single-game file into room LEGACY once, and hands out its host key', async () => {
+    const dataDir = await makeDirectory();
+    const fixture = await readFile(new URL('../../fixtures/games/01-recovery-in-progress.json', import.meta.url), 'utf8');
+    await writeFile(join(dataDir, 'current.json'), fixture, 'utf8');
+    const keys: string[] = [];
+    const app = await makeTwoRoomApp(dataDir, (key) => keys.push(key));
+
+    expect(keys).toHaveLength(1);
+    expect(await readdir(dataDir)).toContain('current.migrated.json');
+    const migrated = await app.inject({ method: 'GET', url: '/api/rooms/LEGACY' });
+    expect(migrated.json()).toEqual({ ok: true, roomCode: 'LEGACY' });
+    const claimed = await app.inject({
+      method: 'GET',
+      url: `/r/LEGACY?host=${keys[0]}`,
+      headers: { cookie: cookie(CREATOR_SESSION) },
+    });
+    expect(claimed.statusCode).toBe(303);
+
+    const restarted = await makeTwoRoomApp(dataDir, (key) => keys.push(key));
+    expect(keys).toHaveLength(1);
+    expect((await restarted.inject({ method: 'GET', url: '/api/rooms/LEGACY' })).statusCode).toBe(200);
   });
 });

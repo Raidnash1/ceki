@@ -1,12 +1,93 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GameTable } from './components/GameTable.js';
+import { ChatPanel } from './components/ChatPanel.js';
+import { Home } from './components/Home.js';
 import { Lobby } from './components/Lobby.js';
+import { RoomBar } from './components/RoomBar.js';
+import { roomExists, setActiveRoom } from './api.js';
 import { useServerView } from './hooks/useServerView.js';
 import { clearActiveGameKey } from './hand-order.js';
 import { id } from './i18n/id.js';
+import type { ServerView } from '../shared/types.js';
+import { soundCues } from './sound/cues.js';
+import { installAudioUnlock, playCue } from './sound/player.js';
+
+const ROOM_PATH = /^\/r\/([A-Za-z0-9]{1,12})\/?$/;
+
+export function roomCodeFromPath(pathname: string): string | null {
+  const match = ROOM_PATH.exec(pathname);
+  return match === null ? null : match[1]!.toUpperCase();
+}
 
 export function App() {
-  const { view, connection } = useServerView();
+  const roomCode = roomCodeFromPath(window.location.pathname);
+  useEffect(() => installAudioUnlock(), []);
+  // Room renders its own shell, because its header depends on the connection state.
+  return roomCode === null ? <Shell><Home /></Shell> : <Room roomCode={roomCode} />;
+}
+
+function Shell({ children, connection, inGame }: {
+  children: React.ReactNode;
+  connection?: 'connecting' | 'connected' | 'reconnecting';
+  inGame?: boolean;
+}) {
+  const connectionText = connection === undefined
+    ? null
+    : connection === 'connected'
+      ? id.connection.connected
+      : connection === 'reconnecting' ? id.connection.reconnecting : id.connection.connecting;
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main">{id.app.skipToContent}</a>
+      <header className={`app-header${inGame ? ' app-header--game' : ''}`}>
+        <div className="header-inner">
+          <a className="brand" href="/" aria-label={id.app.brand}>
+            <span className="brand-mark" aria-hidden="true">C</span>
+            <span className="brand-name">{id.app.brand}</span>
+            <span className="brand-tagline">{id.app.tagline}</span>
+          </a>
+          {connectionText !== null && connection !== undefined && (
+            <div className={`connection-indicator connection-indicator--${connection}`} role="status">
+              <span className="connection-dot" aria-hidden="true" />
+              <span>{connectionText}</span>
+            </div>
+          )}
+        </div>
+      </header>
+      <main className={`page-wrap${inGame ? ' page-wrap--game' : ''}`} id="main" tabIndex={-1}>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+function Room({ roomCode }: { roomCode: string }) {
+  const [exists, setExists] = useState<boolean | null>(null);
+  const { view, connection, deleted } = useServerView(roomCode);
+  const previousView = useRef<ServerView | null>(null);
+
+  // Play the cues for this change only; the first view and repeated views stay silent.
+  useEffect(() => {
+    if (view === null) return;
+    const previous = previousView.current;
+    previousView.current = view;
+    for (const cue of soundCues(previous, view)) playCue(cue);
+  }, [view]);
+
+  useEffect(() => {
+    setActiveRoom(roomCode);
+    return () => setActiveRoom(null);
+  }, [roomCode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    roomExists(roomCode).then(
+      (found) => { if (!cancelled) setExists(found); },
+      () => { if (!cancelled) setExists(false); },
+    );
+    return () => { cancelled = true; };
+  }, [roomCode]);
+
   useEffect(() => {
     if (view?.phase !== 'lobby') return;
     try {
@@ -16,40 +97,56 @@ export function App() {
     }
   }, [view?.phase]);
 
-  const connectionText = connection === 'connected'
-    ? id.connection.connected
-    : connection === 'reconnecting' ? id.connection.reconnecting : id.connection.connecting;
+  if (deleted || exists === false) {
+    return (
+      <Shell>
+        <section className="loading-panel panel" role="status">
+          <h1>{deleted ? id.room.deletedTitle : id.room.notFoundTitle}</h1>
+          <p>{deleted ? id.room.deletedDescription : id.room.notFoundDescription}</p>
+          <a className="button button--primary" href="/">{id.room.backHome}</a>
+        </section>
+      </Shell>
+    );
+  }
 
+  if (view === null) {
+    return (
+      <Shell connection={connection}>
+        <section className="loading-panel panel" role="status">
+          <span className="loading-mark" aria-hidden="true">♣</span>
+          <p>{id.room.loading}</p>
+        </section>
+      </Shell>
+    );
+  }
+
+  return <RoomContent view={view} roomCode={roomCode} connection={connection} />;
+}
+
+type RoomConnection = ReturnType<typeof useServerView>['connection'];
+
+// Layar room. Di HP, bagian Meja dan Chat dipisah dengan navigasi bawah; di layar lebar keduanya tampil bersamaan.
+function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCode: string; connection: RoomConnection }) {
+  const [mobileTab, setMobileTab] = useState<'table' | 'chat'>('table');
+  const chatCount = view.social.chat.length;
+  const [seenCount, setSeenCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (mobileTab === 'chat' || seenCount === null) setSeenCount(chatCount);
+  }, [mobileTab, chatCount, seenCount]);
+
+  const unread = mobileTab === 'table' && seenCount !== null ? Math.max(0, chatCount - seenCount) : 0;
+  const inGame = view.phase === 'in_game';
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main">{id.app.skipToContent}</a>
-      <header className={`app-header${view?.phase === 'in_game' ? ' app-header--game' : ''}`}>
-        <div className="header-inner">
-          <a className="brand" href="/" aria-label={id.app.brand}>
-            <span className="brand-mark" aria-hidden="true">C</span>
-            <span className="brand-name">{id.app.brand}</span>
-            <span className="brand-tagline">{id.app.tagline}</span>
-          </a>
-          <div className={`connection-indicator connection-indicator--${connection}`} role="status">
-            <span className="connection-dot" aria-hidden="true" />
-            <span>{connectionText}</span>
-          </div>
-        </div>
-      </header>
-
+    <Shell connection={connection} inGame={inGame}>
       {connection === 'reconnecting' && (
         <div className="reconnect-banner" role="status" aria-live="polite">
           {id.connection.reconnecting}
         </div>
       )}
-
-      <main className={`page-wrap${view?.phase === 'in_game' ? ' page-wrap--game' : ''}`} id="main" tabIndex={-1}>
-        {view === null ? (
-          <section className="loading-panel panel" role="status">
-            <span className="loading-mark" aria-hidden="true">♣</span>
-            <p>{id.connection.waiting}</p>
-          </section>
-        ) : view.phase === 'lobby' ? (
+      <div className={`room-pane room-pane--table${mobileTab === 'chat' ? ' room-pane--away' : ''}`}>
+        <RoomBar roomCode={roomCode} isHost={view.viewer.isHost} />
+        {view.phase === 'lobby' ? (
           <>
             <section className="welcome-panel">
               <div className="welcome-copy">
@@ -69,9 +166,39 @@ export function App() {
             <Lobby view={view} />
           </>
         ) : (
-          <GameTable view={view} />
+          <>
+            {view.viewer.seat === null && (
+              <section className="panel spectator-notice" role="status">
+                <p className="section-kicker">{id.room.spectatorTitle}</p>
+                <p className="field-help">{id.room.spectatorDescription}</p>
+              </section>
+            )}
+            <GameTable view={view} />
+          </>
         )}
-      </main>
-    </div>
+      </div>
+      <div className={`room-pane room-pane--chat${mobileTab === 'table' ? ' room-pane--away' : ''}`}>
+        <ChatPanel social={view.social} />
+      </div>
+      <nav className="mobile-tabs" aria-label={id.chat.tabsLabel}>
+        <button
+          className="mobile-tab"
+          type="button"
+          aria-pressed={mobileTab === 'table'}
+          onClick={() => setMobileTab('table')}
+        >
+          {id.chat.tabTable}
+        </button>
+        <button
+          className="mobile-tab"
+          type="button"
+          aria-pressed={mobileTab === 'chat'}
+          onClick={() => setMobileTab('chat')}
+        >
+          {id.chat.tabChat}
+          {unread > 0 && <span className="mobile-tab-badge" aria-label={`${unread} pesan baru`}>{unread}</span>}
+        </button>
+      </nav>
+    </Shell>
   );
 }

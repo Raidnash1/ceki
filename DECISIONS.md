@@ -25,3 +25,16 @@
 - 2026-12-17 — Tooling browser global untuk agen: `@playwright/cli` dipasang global via npm, skill resminya dipasang ke `~/.agents/skills/playwright-cli`, dan browser default diarahkan ke `chromium` lewat `~/.playwright/cli.config.json` (channel Chrome tidak terpasang). Ini alat verifikasi milik pengguna, bukan dependensi proyek; `package.json` tidak berubah.
 - 2026-12-17 — Verifikasi UI M4–M6 dijalankan di browser sungguhan memakai server sementara berdeck deterministik dengan direktori data sementara; direktori `data/` pemilik tidak disentuh.
 - 2026-12-17 — `fixtures/` yang hilang dipulihkan dari HEAD atas izin pemilik; setelah itu `typecheck`, `lint`, 203 test, `build`, dan offline check hijau. Sisa verifikasi manual M4–M6 (reorder Hand, AFK lepas/klaim kursi, lewati giliran, satu game penuh sampai layar akhir dan kembali ke ruang tunggu) dikerjakan agen di browser.
+- 2026-12-19 — Multi-room: satu file per room di `rooms/<kode>.json` dengan `schemaVersion` 2. Format game di dalamnya tetap `schemaVersion` 1, supaya log event dan replay tidak berubah.
+- 2026-12-19 — Kunci host disimpan sebagai SHA-256 (`hostKeyHash`), bukan kunci mentah. Kunci hanya dikirim sekali ke pembuat room. Pembuat room langsung menjadi host tanpa kunci.
+- 2026-12-19 — Kode room memakai alfabet tanpa 0, O, 1, I, L dan dibuat dengan `crypto.randomInt`. Kode `LEGACY` dicadangkan untuk room hasil migrasi.
+- 2026-12-19 — Migrasi `current.json` lama: dibaca sebagai room `LEGACY` dengan kunci host baru yang dicetak sekali ke konsol, lalu file lama di-rename ke `current.migrated.json` supaya tidak dimigrasi ulang.
+- 2026-12-19 — Game yang selesai dan room tetap ada: game diarsipkan dengan menyalin ke `archive/<gameId>.json` (bukan rename), sehingga file room tetap ada. Room tanpa game disimpan dengan `game: null`.
+- 2026-12-19 — Penghapusan room: `DELETE /api/rooms/:code` khusus host. Semua stream SSE room tersebut menerima `{"roomDeleted":true}` lalu ditutup. Konfirmasi dua langkah ada di UI.
+- 2026-12-19 — Halaman room memakai URL `/r/<kode>`. Klaim host lewat `/r/<kode>?host=<kunci>` lalu redirect 303 ke `/r/<kode>`, seperti sebelumnya. URL host lengkap disimpan di `sessionStorage` tab pembuat room saja, supaya bisa disalin setelah room dibuat.
+- 2026-12-19 — Setiap room punya lobby, SSE, dan host sendiri di memori. Kunci host tidak pernah dikirim ke klien selain respons pembuatan room dan URL yang dibuka pemiliknya.
+- 2026-12-19 — `main.ts` tetap memanggil `listen({ host: parseBindHost(process.env.CEKI_BIND_HOST) ... })` secara langsung, karena `scripts/check-offline.ts` memeriksa pola itu.
+- 2026-12-19 — Suara (F16) dibuat dengan Web Audio API langsung di browser, tanpa file audio. Tidak ada permintaan jaringan dan tidak ada aset yang perlu dibundel.
+- 2026-12-19 — Penentuan suara berupa fungsi murni `soundCues(previous, next)`. Tampilan pertama dan tampilan ulang yang tidak berubah tidak memutar suara, sehingga refresh dan reconnect tidak membunyikan apa pun.
+- 2026-12-19 — Konteks audio dibuat setelah interaksi pertama di halaman (pointerdown, keydown, touchstart), karena browser memblokir audio sebelum itu.
+- 2026-12-19 — Tidak ada tombol bisu di v1, sesuai keputusan pemilik. Suara mengikuti default menyala.

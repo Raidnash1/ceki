@@ -10,6 +10,8 @@
 | M5 — UI meja permainan inti | Selesai | Meja, Hand (reorder drag + keyboard Alt+Panah), Table, Discard, Deck, giliran, Ambil dari Deck/Discard, Turunkan (Seri), Tarik kembali, Buang, dan pesan error combo diverifikasi di browser; viewport 1280. Typecheck, lint, 203 test, build lulus. |
 | M6 — UI Ceki, hasil, host saat AFK, akhir game | Selesai | Satu game penuh dengan satu AFK (Citra terputus → host Lepas + Klaim kursi) sampai layar akhir dan kembali ke ruang tunggu, plus Lewati giliran dan Match berikutnya, diverifikasi di browser; layar hasil/peringkat, Hand akhir, dan pemenang tampil benar. Typecheck, lint, 203 test, build lulus. |
 | M7 — Konsistensi, polish, smoke end-to-end | Selesai | Konsol browser 0 error; viewport 1280 dan 390 dicek; typecheck, lint, 203 test (termasuk smoke 3 klien sampai pemenang), build, dan offline check lulus. `CEKI_BIND_HOST` membatasi bind ke IPv4 spesifik (default loopback). Domain publik masih urusan pemilik. |
+| M8 — Multi-room (PRD sudah diubah, lihat PR #1) | Menunggu verifikasi manual | Banyak room dengan kode 6 karakter, host per room, hapus room oleh host, migrasi `current.json` ke room `LEGACY`, halaman depan buat/masuk room. Typecheck, lint, 217 test, smoke, build, dan pemeriksaan offline lulus. Cek di browser (tiga peramban, halaman depan, hapus room) belum dilakukan. Server di 192.168.1.129 masih menjalankan kode lama. |
+| M9 — Suara (F16) | Menunggu verifikasi manual | Suara giliran sendiri dan pengumuman Ceki dengan Web Audio, default menyala, tanpa tombol bisu. Typecheck, lint, 227 test, smoke, build, dan pemeriksaan offline lulus. Dibuat di atas `fitur/multi-room` (PR #2). Dengar di browser belum dicek. |
 
 ## Verifikasi browser 2026-12-17 (sesi agen, Playwright CLI)
 
