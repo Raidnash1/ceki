@@ -49,6 +49,12 @@ export const SESSION_COOKIE = 'ceki_sid';
 export const SESSION_MAX_AGE_DAYS = 30;
 export const DEFAULT_PORT = 8787;
 export const BODY_LIMIT_BYTES = 16_384;
+export const CHAT_MAX_LENGTH = 200;
+export const CHAT_HISTORY_LIMIT = 50;
+export const REACTION_HISTORY_LIMIT = 20;
+export const REACTION_TTL_MS = 3_000;
+export const SOCIAL_COOLDOWN_MS = 1_000;
+export const EMOJI_REACTIONS = ['👍', '😂', '😮', '😡', '👏', '🔥'] as const;
 export const ROOM_CODE_LENGTH = 6;
 // Tanpa 0, O, 1, I, L agar kode mudah dibaca dan tidak tertukar.
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

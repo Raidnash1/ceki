@@ -251,6 +251,25 @@ export function createApp(options: AppOptions = {}) {
     return sendSuccess(reply);
   }));
 
+  // Chat dan reaksi (F18): semua sesi di room boleh mengirim, termasuk penonton.
+  app.post<RoomParams>('/api/rooms/:code/chat', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    const body = request.body;
+    if (!isBody(body) || !hasOnlyKeys(body, ['text'])) return sendError(reply, 'bad_request');
+    const error = room.chat.sendChat(sessionId, room.displayNameFor(sessionId), body.text);
+    if (error !== null) return sendError(reply, error);
+    room.publish();
+    return sendSuccess(reply);
+  }));
+
+  app.post<RoomParams>('/api/rooms/:code/reaction', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    const body = request.body;
+    if (!isBody(body) || !hasOnlyKeys(body, ['emoji'])) return sendError(reply, 'bad_request');
+    const error = room.chat.sendReaction(sessionId, room.displayNameFor(sessionId), body.emoji);
+    if (error !== null) return sendError(reply, error);
+    room.publish();
+    return sendSuccess(reply);
+  }));
+
   app.post<RoomParams>('/api/rooms/:code/lobby/join', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['name'])) return sendError(reply, 'bad_request');

@@ -690,7 +690,7 @@ Semua endpoint di bawah `/api`, JSON. Endpoint yang berkaitan dengan game atau l
 
 Nama path boleh disesuaikan agent selama dicatat di `DECISIONS.md`.
 
-Kode error: `room_not_found`, `invalid_name`, `name_taken`, `room_full`, `game_in_progress`, `not_in_lobby`, `not_host`, `bad_host_key`, `bad_player_count`, `not_all_ready`, `no_game`, `not_your_turn`, `wrong_phase`, `deck_empty`, `too_early`, `no_jago`, `reel_needs_seri`, `unknown_target`, `invalid_card`, `invalid_combo`, `card_not_available`, `lock_violated`, `card_not_in_hand`, `no_card_to_discard`, `skip_wrong_phase`, `seat_connected`, `seat_not_released`, `already_seated`, `bad_request`.
+Kode error: `room_not_found`, `invalid_name`, `name_taken`, `room_full`, `game_in_progress`, `not_in_lobby`, `not_host`, `bad_host_key`, `bad_player_count`, `not_all_ready`, `no_game`, `not_your_turn`, `wrong_phase`, `deck_empty`, `too_early`, `no_jago`, `reel_needs_seri`, `unknown_target`, `invalid_card`, `invalid_combo`, `card_not_available`, `lock_violated`, `card_not_in_hand`, `no_card_to_discard`, `skip_wrong_phase`, `seat_connected`, `seat_not_released`, `already_seated`, `bad_request`, `chat_empty`, `chat_too_long`, `too_fast`, `invalid_emoji`.
 
 ### 8.5 Penyimpanan
 
