@@ -199,6 +199,11 @@ export function GameTable({ view }: GameTableProps) {
           <span>{phaseText}</span>
         </div>
       </header>
+      {isOwnTurn && matchRunning && (
+        <p className="turn-banner" role="status">
+          {match.turn.phase === 'draw' ? id.game.turnBannerDraw : id.game.turnBannerArrange}
+        </p>
+      )}
 
       <section className="game-seat-grid" aria-label={id.game.seatsLabel}>
         {view.players.map((player) => (

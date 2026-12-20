@@ -26,6 +26,15 @@ export function RoomBar({ roomCode, isHost }: RoomBarProps) {
     }
   }
 
+  // Di HP, tombol Bagikan membuka menu bagikan bawaan. Di tempat lain, link disalin.
+  async function shareInvite(): Promise<void> {
+    try {
+      await navigator.share({ text: id.room.shareText(roomCode), url: inviteUrl });
+    } catch (caught) {
+      if (!(caught instanceof DOMException && caught.name === 'AbortError')) await copyInvite();
+    }
+  }
+
   function dismissHostUrl(): void {
     clearHostUrl(roomCode);
     setHostUrl(null);
@@ -53,6 +62,11 @@ export function RoomBar({ roomCode, isHost }: RoomBarProps) {
           <p className="section-kicker">{id.room.inviteLabel}</p>
           <code className="mono">{inviteUrl}</code>
           <div className="room-invite-actions">
+            {typeof navigator.share === 'function' && (
+              <button className="button button--primary" type="button" onClick={() => void shareInvite()}>
+                {id.room.share}
+              </button>
+            )}
             <button className="button button--secondary" type="button" onClick={() => void copyInvite()}>
               {copyState === 'copied' ? id.room.copied : id.room.copy}
             </button>
