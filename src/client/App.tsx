@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameTable } from './components/GameTable.js';
+import { ChatPanel } from './components/ChatPanel.js';
 import { Home } from './components/Home.js';
 import { Lobby } from './components/Lobby.js';
 import { RoomBar } from './components/RoomBar.js';
@@ -158,6 +159,7 @@ function Room({ roomCode }: { roomCode: string }) {
           <GameTable view={view} />
         </>
       )}
+      <ChatPanel social={view.social} />
     </Shell>
   );
 }

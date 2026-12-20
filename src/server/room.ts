@@ -3,6 +3,7 @@ import type { GameEvent, GamePlayer, GameRecord, GameState, ServerView } from '.
 import { applyGameEvent } from '../engine/match.js';
 import { buildView } from '../engine/views.js';
 import { HostAuthority } from './host.js';
+import { RoomChat } from './social.js';
 import { LobbyManager } from './lobby.js';
 import type { RoomStore, StoredRoom } from './store.js';
 import { SseHub } from './sse.js';
@@ -34,6 +35,7 @@ export interface RoomGame {
 export class Room {
   readonly lobby: LobbyManager;
   readonly hub: SseHub;
+  readonly chat = new RoomChat();
   readonly host: HostAuthority;
   readonly kickNotices = new Set<string>();
   private readonly rules: Readonly<Rules>;
@@ -87,20 +89,34 @@ export class Room {
   }
 
   viewFor(sessionId: string): ServerView {
+    const social = this.chat.snapshot();
     if (this.state !== null) {
-      return buildView({
-        state: this.state,
+      return {
+        ...buildView({
+          state: this.state,
+          sessionId,
+          hostSessionId: this.host.sessionId,
+          connectedSessionIds: this.hub.connectedSessionIds(),
+        }),
+        social,
+      };
+    }
+    return {
+      ...buildView({
+        lobbyPlayers: this.lobby.getPlayers(),
         sessionId,
         hostSessionId: this.host.sessionId,
-        connectedSessionIds: this.hub.connectedSessionIds(),
-      });
-    }
-    return buildView({
-      lobbyPlayers: this.lobby.getPlayers(),
-      sessionId,
-      hostSessionId: this.host.sessionId,
-      notice: this.kickNotices.has(sessionId) ? 'kicked' : null,
-    });
+        notice: this.kickNotices.has(sessionId) ? 'kicked' : null,
+      }),
+      social,
+    };
+  }
+
+  // Nama yang tampil di chat: nama pemain di ruang tunggu atau di kursi. Null untuk penonton.
+  displayNameFor(sessionId: string): string | null {
+    const lobbyPlayer = this.lobby.findBySession(sessionId);
+    if (lobbyPlayer !== undefined) return lobbyPlayer.name;
+    return this.state?.seats.find((seat) => seat.sessionId === sessionId)?.name ?? null;
   }
 
   enqueue<T>(work: () => Promise<T>): Promise<T> {

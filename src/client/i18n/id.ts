@@ -28,6 +28,10 @@ const errors: Readonly<Record<string, string>> = {
   seat_not_released: 'Kursi itu belum dilepas.',
   already_seated: 'Kamu sudah memiliki kursi.',
   room_not_found: 'Room tidak ditemukan. Periksa kodenya.',
+  chat_empty: 'Pesan tidak boleh kosong.',
+  chat_too_long: 'Pesan maksimal 200 karakter.',
+  too_fast: 'Tunggu sebentar sebelum mengirim lagi.',
+  invalid_emoji: 'Reaksi ini tidak tersedia.',
   bad_request: 'Permintaan belum dapat diproses. Coba lagi.',
   unknown: 'Tindakan belum berhasil. Coba lagi.',
 };
@@ -228,6 +232,17 @@ export const id = {
     selectedDiscardTarget: (card: string): string => `Target dipilih: ${card}.`,
     suitNames: { s: 'sekop', h: 'hati', d: 'wajik', c: 'keriting' },
     cardLabel: (rank: string, suit: string): string => `Kartu ${rank} ${suit}`,
+  },
+  chat: {
+    eyebrow: 'Obrolan',
+    title: 'Chat dan reaksi',
+    empty: 'Belum ada pesan. Sapa teman-temanmu.',
+    inputLabel: 'Tulis pesan',
+    placeholder: 'Tulis pesan…',
+    send: 'Kirim',
+    reactionsLabel: 'Kirim reaksi',
+    help: 'Satu pesan atau reaksi tiap detik.',
+    audience: 'Penonton',
   },
   errors,
 } as const;
