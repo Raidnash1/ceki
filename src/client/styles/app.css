@@ -2156,3 +2156,21 @@ input:focus-visible {
     margin-top: 0;
   }
 }
+
+/* Layar lebar (PC dan laptop): emoji reaksi dibuat jauh lebih besar. */
+@media (min-width: 46rem) {
+  .reaction-button {
+    min-width: 3.5rem;
+    min-height: 3.5rem;
+    font-size: 2rem;
+  }
+
+  .reaction-emoji {
+    font-size: 4.5rem;
+  }
+
+  .reaction-name {
+    font-size: var(--font-size-sm);
+    padding: var(--space-1) var(--space-3);
+  }
+}
