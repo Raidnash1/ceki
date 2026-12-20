@@ -38,10 +38,10 @@ Tidak dibangun dan tidak dibuatkan placeholder UI-nya:
 - Login, akun, OAuth, atau pendaftaran.
 - Mengelola, menjalankan, atau mengonfigurasi cloudflared atau tunnel apa pun.
 - Penonton (pengunjung tanpa kursi).
-- Chat, emoji reaksi, suara.
+- Suara.
 - Timer giliran, giliran otomatis, status "away" otomatis, atau aksi otomatis lain untuk pemain AFK.
 - Kick pemain di tengah game, pemindahan host, atau undo.
-- Hint Jago, hint combo, peringatan Explosion, penyusunan atau pengelompokan Hand otomatis.
+- Hint Jago, hint combo, peringatan Explosion, dan penyusunan atau pengelompokan Hand otomatis oleh aplikasi (urutan tampilan yang dinyalakan pemain sendiri tidak termasuk, lihat F15 butir 2).
 - Input skor manual atau koreksi skor manual.
 - Antarmuka riwayat game atau replay.
 - Lebih dari 4 pemain, varian aturan lain, atau konfigurasi aturan lewat UI.
@@ -598,11 +598,20 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 ### F15. UI: meja permainan (Wajib)
 
 1. Satu layar menampilkan: Hand sendiri, Table final dan pending semua pemain, Discard lengkap berurutan (kartu teratas jelas), jumlah Deck, kursi dengan nama, jumlah kartu, tanda giliran, badge Ceki, status koneksi, dan total game.
-2. Pemain menyusun urutan Hand sendiri dengan drag and drop dan juga lewat keyboard. Aplikasi tidak mengurutkan, mengelompokkan, atau memberi petunjuk apa pun pada Hand. Kartu baru ditambahkan di ujung kanan. Urutan tersimpan di penyimpanan browser per game sehingga tidak hilang saat refresh (**Sebaiknya**).
+2. Pemain menyusun urutan Hand sendiri dengan drag and drop dan juga lewat keyboard. Secara default aplikasi tidak mengurutkan, mengelompokkan, atau memberi petunjuk apa pun pada Hand. Kartu baru ditambahkan di ujung kanan. Urutan tersimpan di penyimpanan browser per game sehingga tidak hilang saat refresh (**Sebaiknya**). Pemain dapat menyalakan **Urutkan otomatis** (default mati, disimpan per browser): Hand diurutkan per jenis (sekop, hati, wajik, keriting), lalu per nomor. Ini hanya tampilan dan tidak memengaruhi aturan atau skor. Saat aktif, seret-atur dan Alt+panah dinonaktifkan.
 3. Aksi giliran: **Ambil dari Deck**, **Ambil dari Discard** (pilih kartu target di Discard), **Turunkan** (membentuk group dari kartu Hand terpilih lalu mengirim `table_set`), **Tarik kembali** (kembalikan group pending ke Hand), **Buang** (pilih 1 kartu).
 4. Tidak ada elemen yang menandai kartu Discard yang bisa diambil, tidak ada indikator Jago, dan tidak ada peringatan Explosion.
 5. Pesan error server tampil dalam bahasa Indonesia dekat aksi yang gagal, dan hilang saat aksi berikutnya.
 6. Pada layar 1280 px lebar, semua elemen di butir 1 terlihat tanpa scroll horizontal. Scroll vertikal hanya boleh untuk Discard yang panjang.
+
+### F18. Chat dan emoji reaksi (Sebaiknya)
+
+1. Semua orang yang membuka room, pemain maupun penonton, bisa melihat dan mengirim pesan chat teks dan emoji reaksi.
+2. Pesan chat terdiri dari 1 sampai 200 karakter setelah spasi di ujung dipangkas. Pesan kosong ditolak dengan pesan error bahasa Indonesia. Nama pengirim adalah nama pemain. Penonton ditampilkan sebagai "Penonton".
+3. Riwayat chat berisi 50 pesan terakhir per room. Riwayat hanya disimpan di memori server, tidak ditulis ke file, dan hilang saat server berhenti. Klien yang baru tersambung menerima riwayat ini.
+4. Emoji reaksi memakai pilihan tetap: 👍 😂 😮 😡 👏 🔥. Reaksi tampil sekitar 3 detik di layar semua orang di room, lalu hilang. Reaksi tidak disimpan.
+5. Batas kirim: satu pesan atau satu reaksi per detik per sesi. Kiriman yang melewati batas ditolak dengan pesan error bahasa Indonesia.
+6. Chat dan reaksi tidak memengaruhi state permainan, skor, atau log event. Tidak ada data yang dikirim ke luar server.
 
 ## 8. Arsitektur dan stack
 
@@ -676,6 +685,8 @@ Semua endpoint di bawah `/api`, JSON. Endpoint yang berkaitan dengan game atau l
 | `POST /api/host/release-seat` | host | `{seat}` | Lepas kursi terputus. |
 | `POST /api/host/cancel` | host | | Batalkan game. |
 | `POST /api/game/claim-seat` | sesi tanpa kursi | `{seat}` | Klaim kursi yang dilepas. |
+| `POST /api/rooms/:code/chat` | semua | `{text}` | Kirim pesan chat (F18). |
+| `POST /api/rooms/:code/reaction` | semua | `{emoji}` | Kirim emoji reaksi (F18). |
 
 Nama path boleh disesuaikan agent selama dicatat di `DECISIONS.md`.
 
