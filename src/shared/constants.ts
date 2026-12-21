@@ -55,6 +55,12 @@ export const REACTION_HISTORY_LIMIT = 20;
 export const REACTION_TTL_MS = 3_000;
 export const SOCIAL_COOLDOWN_MS = 1_000;
 export const EMOJI_REACTIONS = ['👍', '😂', '😮', '😡', '👏', '🔥'] as const;
+// Papan suara: berkas di public/sfx/board/<id>.mp3. Hanya id ini yang boleh dikirim.
+export const SOUND_BOARD_CLIPS = ['1', '2', '3'] as const;
+export const SOUND_COOLDOWN_MS = 4_000;
+export const SOUND_HISTORY_LIMIT = 5;
+// Tombol Ceki: memutar suara Ceki di semua pemain. Bukan berkas papan suara.
+export const TAUNT_CLIP = 'ceki';
 export const ROOM_CODE_LENGTH = 6;
 // Tanpa 0, O, 1, I, L agar kode mudah dibaca dan tidak tertukar.
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

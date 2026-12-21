@@ -2,7 +2,7 @@ import type { CardId } from '../../engine/cards.js';
 import { id } from '../i18n/id.js';
 import { cardLabel } from './PlayingCard.js';
 
-export type GameActionKey = 'draw-deck' | 'draw-discard' | 'lay-down' | 'take-back' | 'discard';
+export type GameActionKey = 'draw-deck' | 'draw-discard' | 'lay-down' | 'take-back' | 'discard' | 'close' | 'ceki';
 
 export interface GameActionError {
   action: GameActionKey;
@@ -15,6 +15,8 @@ interface GameActionsProps {
   canLayDown: boolean;
   canTakeBack: boolean;
   canDiscard: boolean;
+  canClose: boolean;
+  canCeki: boolean;
   busy: boolean;
   discardTarget: CardId | null;
   actionError: GameActionError | null;
@@ -27,6 +29,8 @@ export function GameActions({
   canLayDown,
   canTakeBack,
   canDiscard,
+  canClose,
+  canCeki,
   busy,
   discardTarget,
   actionError,
@@ -76,6 +80,18 @@ export function GameActions({
             {id.game.discardButton}
           </button>
           {actionMessage('discard')}
+        </div>
+        <div className="game-action-cell">
+          <button className="button button--primary" type="button" disabled={!canClose || busy} onClick={() => onAction('close')}>
+            {id.game.closeButton}
+          </button>
+          {actionMessage('close')}
+        </div>
+        <div className="game-action-cell">
+          <button className="button button--secondary" type="button" disabled={!canCeki || busy} onClick={() => onAction('ceki')}>
+            {id.game.cekiButton}
+          </button>
+          {actionMessage('ceki')}
         </div>
       </div>
     </section>

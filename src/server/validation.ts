@@ -40,6 +40,11 @@ export function parsePlayerAction(value: unknown): PlayerAction | null {
       const card = parseCardValue(value.card);
       return card === null ? null : { type: 'discard', card };
     }
+    case 'close': {
+      if (!hasOnlyKeys(value, ['type', 'finisher'])) return null;
+      const finisher = parseCardValue(value.finisher);
+      return finisher === null ? null : { type: 'close', finisher };
+    }
     case 'table_set': {
       if (!hasOnlyKeys(value, ['type', 'groups']) || !Array.isArray(value.groups)) return null;
       const groups: CardId[][] = [];
@@ -84,6 +89,9 @@ function isGameEvent(value: unknown): value is GameEvent {
     case 'table_set':
       return hasOnlyKeys(value, ['type', 'at', 'seat', 'groups']) && isSeat(value.seat) &&
         Array.isArray(value.groups) && value.groups.every(isCardArray);
+    case 'closed':
+      return hasOnlyKeys(value, ['type', 'at', 'seat', 'finisher']) && isSeat(value.seat) &&
+        parseCardValue(value.finisher) === value.finisher;
     case 'discarded':
       return hasOnlyKeys(value, ['type', 'at', 'seat', 'card']) &&
         isSeat(value.seat) && parseCardValue(value.card) === value.card;

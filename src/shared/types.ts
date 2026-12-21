@@ -99,6 +99,7 @@ export type GameEvent =
   | (EventBase & { type: 'drew_from_discard'; seat: number; target: CardId })
   | (EventBase & { type: 'table_set'; seat: number; groups: CardId[][] })
   | (EventBase & { type: 'discarded'; seat: number; card: CardId })
+  | (EventBase & { type: 'closed'; seat: number; finisher: CardId })
   | (EventBase & { type: 'turn_skipped'; seat: number })
   | (EventBase & { type: 'seat_released'; seat: number })
   | (EventBase & { type: 'seat_claimed'; seat: number; sessionId: string; playerId: string })
@@ -134,6 +135,8 @@ export type EngineError =
   | 'lock_violated'
   | 'card_not_in_hand'
   | 'no_card_to_discard'
+  | 'hand_not_grouped'
+  | 'not_ceki'
   | 'skip_wrong_phase'
   | 'seat_not_released'
   | 'already_seated';
@@ -151,6 +154,7 @@ export interface PublicSeatView {
   table: CardId[][];
   pending: CardId[][];
   ceki: boolean;
+  closeFinishers?: CardId[];
 }
 
 export interface PublicTurnState {
@@ -218,9 +222,16 @@ export interface EmojiReaction {
 }
 
 // Chat dan reaksi milik room, bukan bagian dari permainan (F18).
+export interface BoardSound {
+  id: number;
+  clip: string;
+  name: string;
+}
+
 export interface RoomSocial {
   chat: ChatMessage[];
   reactions: EmojiReaction[];
+  sounds: BoardSound[];
 }
 
 export type ServerView = (GameView | LobbyView) & { social: RoomSocial };

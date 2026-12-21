@@ -4,6 +4,8 @@ import {
   CHAT_MAX_LENGTH,
   REACTION_TTL_MS,
   SOCIAL_COOLDOWN_MS,
+  SOUND_COOLDOWN_MS,
+  SOUND_HISTORY_LIMIT,
 } from '../shared/constants.js';
 import { RoomChat } from './social.js';
 
@@ -81,5 +83,43 @@ describe('RoomChat', () => {
     expect(chat.snapshot().reactions).toHaveLength(1);
     time.advance(REACTION_TTL_MS + 1);
     expect(chat.snapshot().reactions).toEqual([]);
+  });
+});
+
+describe('RoomChat sound board', () => {
+  it('menerima hanya klip yang dikenal dan membatasi kirim per pengirim', () => {
+    const time = clock();
+    const chat = new RoomChat(time.now);
+
+    expect(chat.sendSound('s1', 'Ayu', '99')).toBe('invalid_sound');
+    expect(chat.sendSound('s1', 'Ayu', 1)).toBe('invalid_sound');
+    expect(chat.sendSound('s1', 'Ayu', '2')).toBeNull();
+    expect(chat.sendSound('s1', 'Ayu', '3')).toBe('too_fast');
+    time.advance(SOUND_COOLDOWN_MS);
+    expect(chat.sendSound('s1', 'Ayu', '3')).toBeNull();
+
+    expect(chat.snapshot().sounds.map(({ clip, name }) => ({ clip, name }))).toEqual([
+      { clip: '2', name: 'Ayu' },
+      { clip: '3', name: 'Ayu' },
+    ]);
+  });
+
+  it('menyimpan hanya beberapa suara terakhir', () => {
+    const time = clock();
+    const chat = new RoomChat(time.now);
+    for (let index = 0; index < SOUND_HISTORY_LIMIT + 3; index += 1) {
+      expect(chat.sendSound(`s${index}`, 'Budi', '1')).toBeNull();
+    }
+    expect(chat.snapshot().sounds).toHaveLength(SOUND_HISTORY_LIMIT);
+  });
+});
+
+describe('RoomChat taunt', () => {
+  it('menyiarkan suara Ceki dan berbagi cooldown dengan papan suara', () => {
+    const time = clock();
+    const chat = new RoomChat(time.now);
+    expect(chat.sendTaunt('s1', 'Ayu')).toBeNull();
+    expect(chat.sendSound('s1', 'Ayu', '1')).toBe('too_fast');
+    expect(chat.snapshot().sounds).toEqual([{ id: expect.any(Number), clip: 'ceki', name: 'Ayu' }]);
   });
 });

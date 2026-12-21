@@ -320,7 +320,7 @@ Reel selain 4 Ace hanya boleh ada di Table jika Seri aktif pada Table kerja. 4 A
 
 **Aturan Ceki.**
 
-- Status Ceki dihitung ulang untuk semua pemain setelah setiap turn selesai (setelah Discard) dan saat match dimulai. Status tidak berubah di tengah turn.
+- Status Ceki pemain yang sedang giliran dihitung ulang setelah setiap Draw dan Turunkan, dengan susunan sementara ikut dihitung. Status Ceki semua pemain dihitung ulang setelah Discard dan saat match dimulai. Pemain yang tinggal satu kartu dan sisanya sudah diturunkan berstatus Ceki karena sudah bisa Tutup. Hand di atas batas + 1 dianggap tidak Ceki.
 - Pemain Ceki jika ada kartu K dan kartu L sehingga: K bukan anggota Hand pemain dan bukan kartu di Table final siapa pun, L adalah anggota Hand ∪ {K}, dan Hand ∪ {K} tanpa L bisa dibagi habis menjadi combo valid yang disjoint. Reel dalam pembagian itu mengikuti 6.3 terhadap Table final pemain itu (4 Ace selalu boleh).
 - Himpunan semua K valid untuk pemain disebut K(pemain). K(pemain) tidak dikirim ke klien. Klien hanya menerima boolean Ceki per kursi.
 - Pemain dengan Hand kosong tidak dihitung (match sudah berakhir).
@@ -345,7 +345,7 @@ Reel selain 4 Ace hanya boleh ada di Table jika Seri aktif pada Table kerja. 4 A
 **Aturan.** Tiga penyebab. Urutan pengecekan setelah event `discarded`: Explosion, lalu Ceki win. Cek Deck habis dilakukan di awal turn berikutnya.
 
 1. **Explosion:** 6.6.
-2. **Ceki win:** setelah Discard (dan tanpa Explosion), Hand kosong atau seluruh Hand bisa dibagi habis menjadi combo valid disjoint (Reel mengikuti 6.3 terhadap Table final pemain itu, 4 Ace selalu boleh). Kartu yang baru dibuang adalah Finisher. Pemain bisa menahan (hold) dengan membuang kartu lain, sehingga Hand tidak lagi habis terbagi dan match berlanjut.
+2. **Ceki win:** setelah Discard (dan tanpa Explosion), Hand kosong atau seluruh Hand bisa dibagi habis menjadi combo valid disjoint (Reel mengikuti 6.3 terhadap Table final pemain itu, 4 Ace selalu boleh). Kartu yang baru dibuang adalah Finisher. Tutup: pemain yang sedang Arrange boleh menutup match jika sisa Hand bisa dibagi habis menjadi combo sah. Tutup selalu memakai Finisher: pemain memilih satu kartu di Hand (setelah Draw) sebagai Finisher. Kartu itu ditaruh sebagai penutup, bukan di Buangan. Meski seluruh Hand sudah combo sebelum Draw, Tutup tetap menunggu Draw. Combo sisa dibagi otomatis dan diturunkan saat Tutup. Pemain tidak wajib menurunkan semua kartu lebih dulu. Jika mengambil kartu dari Buangan, kelompok yang memuat kartu itu harus sudah diturunkan. Tombol Ceki (hanya saat berstatus Ceki) memutar suara Ceki di semua pemain room, tanpa mengubah permainan. Kartu sisa itu menjadi Finisher dan ditaruh sebagai penutup, bukan masuk Buangan. Ceki win karena Tutup (Hand kosong). Pemain bisa menahan (hold) dengan membuang kartu lain, sehingga Hand tidak lagi habis terbagi dan match berlanjut.
 3. **Deck habis:** di awal turn pemain, jika Deck kosong dan pemain tidak punya target valid di Discard (6.4, termasuk syarat 1 putaran), match berakhir saat itu tanpa aksi pemain. Jika punya target valid, pemain wajib mengambil dari Discard (tidak bisa Draw dari Deck).
 
 Finisher hanya ada pada Ceki win. Ceki win bisa terjadi saat kartu yang dicari adalah kartu terakhir Deck. Match yang berakhir karena Deck habis tidak punya Finisher.

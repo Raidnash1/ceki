@@ -90,6 +90,44 @@ export function installAudioUnlock(target: Document = document): () => void {
   return remove;
 }
 
+// Papan suara: berkas di public/sfx/board/<id>.mp3, diputar apa adanya (tanpa penguat pengingat).
+const boardClips = new Map<string, AudioBuffer>();
+const boardLoading = new Map<string, Promise<void>>();
+
+export function playBoardClip(clip: string): void {
+  if (!unlocked || context === null || context.state !== 'running') return;
+  const audio = context;
+  const url = `/sfx/board/${clip}.mp3`;
+  const play = (buffer: AudioBuffer): void => {
+    try {
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ensureOutput(audio));
+      source.start();
+    } catch {
+      // Suara papan opsional; kegagalan tidak boleh merusak meja.
+    }
+  };
+  const cached = boardClips.get(url);
+  if (cached !== undefined) {
+    play(cached);
+    return;
+  }
+  boardLoading.set(url, boardLoading.get(url) ?? fetch(url)
+    .then((response) => response.arrayBuffer())
+    .then((data) => audio.decodeAudioData(data))
+    .then((buffer) => {
+      boardClips.set(url, buffer);
+    })
+    .catch(() => {
+      boardLoading.delete(url);
+    }));
+  void boardLoading.get(url)!.then(() => {
+    const buffer = boardClips.get(url);
+    if (buffer !== undefined) play(buffer);
+  });
+}
+
 export function playCue(cue: SoundCue): void {
   if (!unlocked || context === null || context.state !== 'running') return;
   if (cue === 'idle') {

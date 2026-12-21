@@ -7,17 +7,17 @@ import type {
   MatchState,
 } from '../shared/types.js';
 import { isCardId, type CardId } from './cards.js';
-import { canPartitionHand } from './grouping.js';
 import { findCekiCards } from './ceki.js';
 import { isSeriActive, classifyCombo } from './combos.js';
 import { findJagoPairs, validateDiscardTarget } from './jago.js';
-import { finishMatch, recalculateCeki, startMatch, updateSeat } from './game.js';
+import { finishMatch, recalculateActiveCeki, recalculateCeki, startMatch, updateSeat } from './game.js';
 
 export type PlayerAction =
   | { type: 'draw_deck' }
   | { type: 'draw_discard'; target: CardId }
   | { type: 'table_set'; groups: CardId[][] }
-  | { type: 'discard'; card: CardId };
+  | { type: 'discard'; card: CardId }
+  | { type: 'close'; finisher: CardId };
 
 function currentMatch(state: GameState): MatchState | null {
   return state.currentMatch;
@@ -67,6 +67,17 @@ function validatePlayerAction(state: GameState, seat: number, action: PlayerActi
     return groupSetError(match, seat, action.groups);
   }
 
+  // Tutup: semua kartu kecuali satu sudah diturunkan. Kartu sisa menjadi Finisher dan tidak masuk Buangan.
+  if (action.type === 'close') {
+    if (match.turn.phase !== 'arrange') return 'wrong_phase';
+    // Tutup selalu memakai Finisher: satu kartu di Hand. Sisanya harus bisa dibagi menjadi combo.
+    const hand = match.hands[seat] ?? [];
+    if (!hand.includes(action.finisher)) return 'card_not_in_hand';
+    const rest = hand.filter((card) => card !== action.finisher);
+    if (findPartition(rest, isSeriActive(workingTable(match, seat))) === null) return 'hand_not_grouped';
+    return lockError(match, seat);
+  }
+
   if (action.type === 'draw_deck' || action.type === 'draw_discard') {
     if (match.turn.phase !== 'draw') return 'wrong_phase';
     if (action.type === 'draw_deck') return match.deck.length === 0 ? 'deck_empty' : null;
@@ -88,13 +99,15 @@ function validatePlayerAction(state: GameState, seat: number, action: PlayerActi
   const hand = match.hands[seat] ?? [];
   if (hand.length === 0) return 'no_card_to_discard';
   if (!hand.includes(action.card)) return 'card_not_in_hand';
-  if (match.turn.take !== null) {
-    const locked = match.pending?.seat === seat && match.pending.groups.some((group) =>
-      group.includes(match.turn.take!.target) && match.turn.take!.pairs.some(([first, second]) =>
-        group.includes(first) && group.includes(second)));
-    if (!locked) return 'lock_violated';
-  }
-  return null;
+  return lockError(match, seat);
+}
+
+function lockError(match: MatchState, seat: number): EngineError | null {
+  if (match.turn.take === null) return null;
+  const locked = match.pending?.seat === seat && match.pending.groups.some((group) =>
+    group.includes(match.turn.take!.target) && match.turn.take!.pairs.some(([first, second]) =>
+      group.includes(first) && group.includes(second)));
+  return locked ? null : 'lock_violated';
 }
 
 
@@ -116,6 +129,8 @@ export function createPlayerEvent(
       return { ok: true, value: { type: 'table_set', seat, groups: action.groups, at } };
     case 'discard':
       return { ok: true, value: { type: 'discarded', seat, card: action.card, at } };
+    case 'close':
+      return { ok: true, value: { type: 'closed', seat, finisher: action.finisher, at } };
   }
 }
 
@@ -245,7 +260,7 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
 
   const updated = recalculateCeki(base, state.seats);
   const seriActive = isSeriActive(newTable);
-  if (canPartitionHand(hands[seat]!, seriActive)) {
+  if (findPartition(hands[seat]!, seriActive) !== null) {
     const ended: MatchState = {
       ...updated,
       status: 'ended',
@@ -267,7 +282,75 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
   return nextTurn(state, withTrap, rules);
 }
 
-type PlayerGameEvent = Extract<GameEvent, { type: 'drew_from_deck' | 'drew_from_discard' | 'table_set' | 'discarded' }>;
+type PlayerGameEvent = Extract<GameEvent, { type: 'drew_from_deck' | 'drew_from_discard' | 'table_set' | 'discarded' | 'closed' }>;
+
+// Tutup: sisa Hand (selain Finisher) dibagi menjadi combo dan diturunkan. Finisher ditaruh sebagai penutup, bukan di Buangan.
+function closeByFinisher(
+  state: GameState,
+  match: MatchState,
+  seat: number,
+  finisher: CardId,
+  rules: Readonly<Rules>,
+): GameState {
+  const hand = match.hands[seat] ?? [];
+  const rest = hand.filter((card) => card !== finisher);
+  const laid = findPartition(rest, isSeriActive(workingTable(match, seat))) ?? [];
+  const pendingGroups = match.pending?.seat === seat ? match.pending.groups : [];
+  const base: MatchState = {
+    ...match,
+    table: { ...match.table, [seat]: [...(match.table[seat] ?? []), ...pendingGroups, ...laid] },
+    hands: { ...match.hands, [seat]: [] },
+    pending: null,
+    pendingTrap: null,
+  };
+  const updated = recalculateCeki(base, state.seats);
+  const ended: MatchState = {
+    ...updated,
+    status: 'ended',
+    endReason: 'ceki',
+    endSeat: seat,
+    finisher,
+  };
+  return finishMatch({ ...state, currentMatch: ended }, ended, rules);
+}
+
+// Membagi kartu menjadi combo yang sah secara tepat (tanpa sisa). Null jika tidak bisa.
+// Seri yang ikut dalam pembagian mengaktifkan Reel di pembagian yang sama, seperti saat Turunkan.
+function findPartition(cards: readonly CardId[], seriActiveNow: boolean): CardId[][] | null {
+  const memo = new Map<number, CardId[][] | null>();
+  const solve = (mask: number, seriUsed: boolean, reelUsed: boolean): CardId[][] | null => {
+    if (mask === 0) return seriActiveNow || seriUsed || !reelUsed ? [] : null;
+    const key = mask * 4 + (seriUsed ? 2 : 0) + (reelUsed ? 1 : 0);
+    if (memo.has(key)) return memo.get(key)!;
+    const indices = cards.map((_, index) => index).filter((index) => (mask & (1 << index)) !== 0);
+    const first = indices[0]!;
+    const others = indices.slice(1);
+    let result: CardId[][] | null = null;
+    for (let subset = 0; subset < 1 << others.length && result === null; subset += 1) {
+      const picked = [first, ...others.filter((_, bit) => (subset & (1 << bit)) !== 0)];
+      const group = picked.map((index) => cards[index]!);
+      const combo = classifyCombo(group);
+      if (combo === null) continue;
+      const isReel = combo.kind === 'reel' && combo.fourAce !== true;
+      let remaining = mask;
+      for (const index of picked) remaining &= ~(1 << index);
+      const tail = solve(remaining, seriUsed || combo.kind === 'seri', reelUsed || isReel);
+      if (tail !== null) result = [group, ...tail];
+    }
+    memo.set(key, result);
+    return result;
+  };
+  return solve((1 << cards.length) - 1, false, false);
+}
+
+// Kartu yang bisa dipilih sebagai Finisher Tutup (pemain yang sedang Arrange): sisa Hand harus bisa dibagi menjadi combo.
+export function closeOptions(match: MatchState, seat: number): CardId[] {
+  if (match.status !== 'running' || match.turn.seat !== seat || match.turn.phase !== 'arrange') return [];
+  if (lockError(match, seat) !== null) return [];
+  const hand = match.hands[seat] ?? [];
+  const seriActive = isSeriActive(workingTable(match, seat));
+  return hand.filter((card) => findPartition(hand.filter((other) => other !== card), seriActive) !== null);
+}
 
 function applyPlayerEvent(
   state: GameState,
@@ -280,14 +363,17 @@ function applyPlayerEvent(
   const match = state.currentMatch!;
 
   switch (event.type) {
+    // Status Ceki dihitung ulang setelah Draw dan Turunkan, supaya sesuai Hand dan Table yang terlihat.
     case 'drew_from_deck':
-      return { ok: true, value: { ...state, currentMatch: drawFromDeck(match, event.seat) } };
+      return { ok: true, value: { ...state, currentMatch: recalculateActiveCeki(drawFromDeck(match, event.seat), state.seats, rules) } };
     case 'drew_from_discard':
-      return { ok: true, value: { ...state, currentMatch: drawFromDiscard(match, event.seat, event.target) } };
+      return { ok: true, value: { ...state, currentMatch: recalculateActiveCeki(drawFromDiscard(match, event.seat, event.target), state.seats, rules) } };
     case 'table_set':
-      return { ok: true, value: { ...state, currentMatch: setTable(match, event.seat, event.groups) } };
+      return { ok: true, value: { ...state, currentMatch: recalculateActiveCeki(setTable(match, event.seat, event.groups), state.seats, rules) } };
     case 'discarded':
       return { ok: true, value: discardCard(state, event, rules) };
+    case 'closed':
+      return { ok: true, value: closeByFinisher(state, match, event.seat, event.finisher, rules) };
     default:
       return { ok: false, error: 'invalid_event' };
   }
@@ -348,6 +434,8 @@ export function applyGameEvent(
       return applyPlayerEvent(state, event, { type: 'table_set', groups: event.groups }, rules);
     case 'discarded':
       return applyPlayerEvent(state, event, { type: 'discard', card: event.card }, rules);
+    case 'closed':
+      return applyPlayerEvent(state, event, { type: 'close', finisher: event.finisher }, rules);
     default:
       return { ok: false, error: 'invalid_event' };
   }
