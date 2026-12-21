@@ -6,6 +6,11 @@ let context: AudioContext | null = null;
 let output: AudioNode | null = null;
 let unlocked = false;
 
+// Pengingat giliran diam memakai berkas audio. Jika gagal dimuat, nada cadangan dipakai.
+const IDLE_CLIP_URL = '/sfx/idle.mp3';
+let idleClip: AudioBuffer | null = null;
+let idleClipLoading: Promise<void> | null = null;
+
 interface Note {
   frequency: number;
   start: number;
@@ -48,6 +53,20 @@ function ensureOutput(audio: AudioContext): AudioNode {
   return compressor;
 }
 
+function loadIdleClip(audio: AudioContext): Promise<void> {
+  if (idleClip !== null) return Promise.resolve();
+  idleClipLoading ??= fetch(IDLE_CLIP_URL)
+    .then((response) => response.arrayBuffer())
+    .then((data) => audio.decodeAudioData(data))
+    .then((buffer) => {
+      idleClip = buffer;
+    })
+    .catch(() => {
+      idleClipLoading = null;
+    });
+  return idleClipLoading;
+}
+
 export function installAudioUnlock(target: Document = document): () => void {
   const unlock = (): void => {
     try {
@@ -57,6 +76,7 @@ export function installAudioUnlock(target: Document = document): () => void {
       context ??= new AudioContextClass();
       void context.resume();
       unlocked = true;
+      void loadIdleClip(context);
     } catch {
       unlocked = false;
     }
@@ -72,8 +92,54 @@ export function installAudioUnlock(target: Document = document): () => void {
 
 export function playCue(cue: SoundCue): void {
   if (!unlocked || context === null || context.state !== 'running') return;
-  try {
+  if (cue === 'idle') {
     const audio = context;
+    if (idleClip !== null) {
+      playClip(audio, idleClip);
+    } else {
+      void loadIdleClip(audio).then(() => {
+        if (idleClip !== null) playClip(audio, idleClip);
+        else playTones(audio, cue);
+      });
+    }
+    return;
+  }
+  playTones(context, cue);
+}
+
+// Pengingat dibuat sangat keras: penguat khusus untuk klip, lalu kompresor agar puncaknya tidak pecah.
+const CLIP_GAIN = 4;
+let clipOutput: AudioNode | null = null;
+
+function ensureClipOutput(audio: AudioContext): AudioNode {
+  if (clipOutput !== null) return clipOutput;
+  const limiter = audio.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.1;
+  limiter.connect(ensureOutput(audio));
+  const gain = audio.createGain();
+  gain.gain.value = CLIP_GAIN;
+  gain.connect(limiter);
+  clipOutput = gain;
+  return gain;
+}
+
+function playClip(audio: AudioContext, buffer: AudioBuffer): void {
+  try {
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ensureClipOutput(audio));
+    source.start();
+  } catch {
+    // Audio is optional; a failed cue must not break the table.
+  }
+}
+
+function playTones(audio: AudioContext, cue: SoundCue): void {
+  try {
     const destination = ensureOutput(audio);
     const now = audio.currentTime;
     for (const note of NOTES[cue]) {
