@@ -166,6 +166,29 @@ export function recalculateCeki(match: MatchState, seats: readonly SeatState[]):
   return { ...match, ceki };
 }
 
+// Dipakai saat Draw dan Turunkan: hanya pemain yang sedang giliran yang dihitung ulang (susunan sementara ikut),
+// supaya tidak berat. Pemain lain dihitung ulang setelah Buang.
+export function recalculateActiveCeki(
+  match: MatchState,
+  seats: readonly SeatState[],
+  rules: Readonly<Rules> = DEFAULT_RULES,
+): MatchState {
+  const seat = match.turn.seat;
+  const hand = match.hands[seat] ?? [];
+  // Hand di atas batas + 1 tidak mungkin Ceki menang (pasti Explosion). Lewati perhitungan yang berat.
+  if (hand.length > rules.handLimit[seats.length as PlayerCount] + 1) {
+    return { ...match, ceki: { ...match.ceki, [seat]: false } };
+  }
+  const working = [...(match.table[seat] ?? []), ...(match.pending?.seat === seat ? match.pending.groups : [])];
+  const allTableCards = seats.flatMap(({ seat: other }) => (
+    other === seat ? working : (match.table[other] ?? [])
+  ).flat());
+  // Tinggal satu kartu dan sisanya sudah diturunkan: pemain sudah bisa Tutup, jadi berstatus Ceki.
+  const readyToClose = hand.length === 1 && match.pending?.seat === seat;
+  const isCeki = readyToClose || findCekiCards(hand, working, allTableCards).length > 0;
+  return { ...match, ceki: { ...match.ceki, [seat]: isCeki } };
+}
+
 export function startMatch(
   state: GameState,
   event: Extract<GameEvent, { type: 'match_started' }>,

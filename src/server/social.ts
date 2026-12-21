@@ -5,8 +5,12 @@ import {
   REACTION_HISTORY_LIMIT,
   REACTION_TTL_MS,
   SOCIAL_COOLDOWN_MS,
+  SOUND_BOARD_CLIPS,
+  SOUND_COOLDOWN_MS,
+  SOUND_HISTORY_LIMIT,
+  TAUNT_CLIP,
 } from '../shared/constants.js';
-import type { ChatMessage, EmojiReaction, RoomSocial } from '../shared/types.js';
+import type { BoardSound, ChatMessage, EmojiReaction, RoomSocial } from '../shared/types.js';
 
 const AUDIENCE_NAME = 'Penonton';
 
@@ -15,7 +19,9 @@ export class RoomChat {
   private chat: ChatMessage[] = [];
   private reactions: (EmojiReaction & { at: number })[] = [];
   private nextId = 1;
+  private sounds: BoardSound[] = [];
   private lastSentAt = new Map<string, number>();
+  private lastSoundAt = new Map<string, number>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -43,11 +49,33 @@ export class RoomChat {
     return null;
   }
 
+  // Papan suara: suara terdengar di semua pemain room. Hanya id berkas yang dikenal yang diterima.
+  sendSound(sessionId: string, name: string | null, clip: unknown): string | null {
+    if (typeof clip !== 'string' || !(SOUND_BOARD_CLIPS as readonly string[]).includes(clip)) return 'invalid_sound';
+    return this.pushSound(sessionId, name, clip);
+  }
+
+  // Tombol Ceki. Server yang memastikan pengirim memang berstatus Ceki (lihat route).
+  sendTaunt(sessionId: string, name: string | null): string | null {
+    return this.pushSound(sessionId, name, TAUNT_CLIP);
+  }
+
+  private pushSound(sessionId: string, name: string | null, clip: string): string | null {
+    const last = this.lastSoundAt.get(sessionId);
+    if (last !== undefined && this.now() - last < SOUND_COOLDOWN_MS) return 'too_fast';
+
+    this.sounds.push({ id: this.nextId++, clip, name: name ?? AUDIENCE_NAME });
+    if (this.sounds.length > SOUND_HISTORY_LIMIT) this.sounds.splice(0, this.sounds.length - SOUND_HISTORY_LIMIT);
+    this.lastSoundAt.set(sessionId, this.now());
+    return null;
+  }
+
   snapshot(): RoomSocial {
     this.pruneReactions();
     return {
       chat: this.chat.map((message) => ({ ...message })),
       reactions: this.reactions.map(({ id, emoji, name }) => ({ id, emoji, name })),
+      sounds: this.sounds.map((sound) => ({ ...sound })),
     };
   }
 

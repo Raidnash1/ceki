@@ -11,7 +11,7 @@ import { SseHub } from './sse.js';
 const ENGINE_ERRORS = new Set([
   'invalid_card', 'invalid_combo', 'card_not_available', 'not_your_turn', 'wrong_phase', 'deck_empty',
   'too_early', 'unknown_target', 'no_jago', 'reel_needs_seri', 'lock_violated', 'card_not_in_hand',
-  'no_card_to_discard', 'skip_wrong_phase', 'seat_not_released', 'already_seated',
+  'no_card_to_discard', 'hand_not_grouped', 'not_ceki', 'skip_wrong_phase', 'seat_not_released', 'already_seated',
 ]);
 
 export function engineErrorCode(error: string): string {

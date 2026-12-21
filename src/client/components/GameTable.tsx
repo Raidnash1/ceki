@@ -69,6 +69,11 @@ export function GameTable({ view }: GameTableProps) {
   // Seri boleh diturunkan atau ditarik kembali sebelum Draw dan sesudahnya. Buang hanya setelah Draw.
   const canSetTable = matchRunning && isOwnTurn;
   const pendingGroups = ownSeat?.pending ?? [];
+  // Tutup: harus memilih satu kartu di Hand sebagai Finisher, dan sisa Hand bisa dibagi menjadi combo.
+  const ownCeki = ownSeat?.ceki === true;
+  const canClose = canArrange && selectedCards.length === 1 && (ownSeat?.closeFinishers ?? []).includes(selectedCards[0]!);
+  // Tombol Ceki: memutar suara Ceki di semua pemain. Hanya saat status Ceki.
+  const canCeki = matchRunning && ownCeki;
   const discardStillAvailable = discardTarget !== null && (match?.discard.includes(discardTarget) ?? false);
 
   useEffect(() => {
@@ -118,6 +123,21 @@ export function GameTable({ view }: GameTableProps) {
     }
   }
 
+  async function runTaunt(): Promise<boolean> {
+    setPendingAction('ceki');
+    setActionError(null);
+    try {
+      await post('/api/game/ceki', {});
+      return true;
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : 'unknown';
+      setActionError({ action: 'ceki', message: messageForErrorCode(code) });
+      return false;
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
   async function handleAction(action: GameActionKey): Promise<void> {
     if (match === null || ownSeat === undefined) return;
     let succeeded = false;
@@ -137,6 +157,13 @@ export function GameTable({ view }: GameTableProps) {
         break;
       case 'take-back':
         succeeded = await runAction(action, { type: 'table_set', groups: [] });
+        break;
+      case 'close':
+        if (selectedCards.length !== 1) return;
+        succeeded = await runAction(action, { type: 'close', finisher: selectedCards[0]! });
+        break;
+      case 'ceki':
+        succeeded = await runTaunt();
         break;
       case 'discard': {
         if (selectedCards.length !== 1) return;
@@ -256,6 +283,8 @@ export function GameTable({ view }: GameTableProps) {
             canLayDown={canSetTable && selectedCards.length !== 0}
             canTakeBack={canSetTable && pendingGroups.length > 0}
             canDiscard={canArrange && selectedCards.length === 1}
+            canClose={canClose}
+            canCeki={canCeki}
             busy={pendingAction !== null}
             discardTarget={discardStillAvailable ? discardTarget : null}
             actionError={actionError}

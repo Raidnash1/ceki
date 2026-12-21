@@ -271,6 +271,28 @@ export function createApp(options: AppOptions = {}) {
     return sendSuccess(reply);
   }));
 
+  app.post<RoomParams>('/api/rooms/:code/game/ceki', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    const state = room.currentState;
+    const seat = state?.seats.find((candidate) => candidate.sessionId === sessionId && !candidate.released);
+    const match = state?.currentMatch ?? null;
+    if (seat === undefined || match === null || match.status !== 'running' || match.ceki[seat.seat] !== true) {
+      return sendError(reply, 'not_ceki');
+    }
+    const error = room.chat.sendTaunt(sessionId, room.displayNameFor(sessionId));
+    if (error !== null) return sendError(reply, error);
+    room.publish();
+    return sendSuccess(reply);
+  }));
+
+  app.post<RoomParams>('/api/rooms/:code/sound', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    const body = request.body;
+    if (!isBody(body) || !hasOnlyKeys(body, ['clip'])) return sendError(reply, 'bad_request');
+    const error = room.chat.sendSound(sessionId, room.displayNameFor(sessionId), body.clip);
+    if (error !== null) return sendError(reply, error);
+    room.publish();
+    return sendSuccess(reply);
+  }));
+
   app.post<RoomParams>('/api/rooms/:code/lobby/join', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['name'])) return sendError(reply, 'bad_request');

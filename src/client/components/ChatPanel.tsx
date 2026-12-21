@@ -3,6 +3,7 @@ import { CHAT_MAX_LENGTH, EMOJI_REACTIONS, REACTION_TTL_MS } from '../../shared/
 import type { RoomSocial } from '../../shared/types.js';
 import { ApiError, post } from '../api.js';
 import { id, messageForErrorCode } from '../i18n/id.js';
+import { SoundBoard } from './SoundBoard.js';
 
 interface ChatPanelProps {
   social: RoomSocial;
@@ -109,6 +110,7 @@ export function ChatPanel({ social }: ChatPanelProps) {
             </button>
           ))}
         </div>
+        <SoundBoard sounds={social.sounds} />
         <p className="field-help" role="status">{error ?? id.chat.help}</p>
       </section>
       <div className="reaction-layer" aria-hidden="true">

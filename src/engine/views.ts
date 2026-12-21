@@ -6,7 +6,9 @@ import type {
   PublicLobbyPlayerView,
   PublicSeatView,
 } from '../shared/types.js';
-import { buildDeck } from './cards.js';
+import { buildDeck, type CardId } from './cards.js';
+import { closeOptions } from './match.js';
+import type { MatchState } from '../shared/types.js';
 
 export interface GameViewInput {
   state: GameState;
@@ -20,6 +22,10 @@ export interface LobbyViewInput {
   sessionId: string;
   hostSessionId: string | null;
   notice?: 'kicked' | null;
+}
+
+function closeFields(match: MatchState, seat: number): { closeFinishers: CardId[] } {
+  return { closeFinishers: closeOptions(match, seat) };
 }
 
 const CARD_ORDER = new Map(buildDeck().map((card, index) => [card, index]));
@@ -66,6 +72,7 @@ export function buildView(input: GameViewInput | LobbyViewInput): GameView | Lob
       table: match?.table[seat.seat]?.map((group) => [...group]) ?? [],
       pending: pending.map((group) => [...group]),
       ceki: match?.ceki[seat.seat] ?? false,
+      ...(match !== null && showHand && seat.seat === ownSeat?.seat ? closeFields(match, seat.seat) : {}),
     };
   });
 
