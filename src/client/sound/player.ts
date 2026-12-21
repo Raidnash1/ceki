@@ -18,6 +18,12 @@ const NOTES: Readonly<Record<SoundCue, readonly Note[]>> = {
     { frequency: 784, start: 0, length: 0.18 },
     { frequency: 1047, start: 0.16, length: 0.32 },
   ],
+  // Tiga ketukan pendek: "tempek tempek tempek".
+  idle: [
+    { frequency: 220, start: 0, length: 0.07 },
+    { frequency: 220, start: 0.14, length: 0.07 },
+    { frequency: 220, start: 0.28, length: 0.07 },
+  ],
   ceki: [
     { frequency: 523, start: 0, length: 0.2 },
     { frequency: 659, start: 0.18, length: 0.2 },

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CardId } from '../../engine/cards.js';
 import type { GameView } from '../../shared/types.js';
 import { ApiError, post } from '../api.js';
+import { IDLE_REMINDER_MS } from '../sound/cues.js';
+import { playCue } from '../sound/player.js';
 import {
   getOrCreateActiveGameKey,
   loadAutoSort,
@@ -76,6 +78,16 @@ export function GameTable({ view }: GameTableProps) {
       // Storage may be unavailable in a restricted browser context.
     }
   }, [gameKey, orderedHand]);
+
+  // Pengingat saat giliran sendiri diam: setiap tindakan mengubah kunci ini dan mengatur ulang timer.
+  const idleKey = match !== null && isOwnTurn && matchRunning
+    ? `${match.matchIndex}:${match.turn.number}:${match.turn.phase}:${match.turn.take?.target ?? ''}:${ownHand.length}:${pendingGroups.flat().length}`
+    : null;
+  useEffect(() => {
+    if (idleKey === null) return;
+    const timer = window.setTimeout(() => playCue('idle'), IDLE_REMINDER_MS);
+    return () => window.clearTimeout(timer);
+  }, [idleKey]);
 
   useEffect(() => {
     const available = new Set(ownHand);
