@@ -64,6 +64,8 @@ export function GameTable({ view }: GameTableProps) {
   const matchRunning = match?.status === 'running' && view.status === 'active';
   const canDraw = matchRunning && isOwnTurn && match?.turn.phase === 'draw';
   const canArrange = matchRunning && isOwnTurn && match?.turn.phase === 'arrange';
+  // Seri boleh diturunkan atau ditarik kembali sebelum Draw dan sesudahnya. Buang hanya setelah Draw.
+  const canSetTable = matchRunning && isOwnTurn;
   const pendingGroups = ownSeat?.pending ?? [];
   const discardStillAvailable = discardTarget !== null && (match?.discard.includes(discardTarget) ?? false);
 
@@ -239,8 +241,8 @@ export function GameTable({ view }: GameTableProps) {
           <GameActions
             canDraw={canDraw}
             canDrawDiscard={canDraw && discardStillAvailable}
-            canLayDown={canArrange && selectedCards.length !== 0}
-            canTakeBack={canArrange && pendingGroups.length > 0}
+            canLayDown={canSetTable && selectedCards.length !== 0}
+            canTakeBack={canSetTable && pendingGroups.length > 0}
             canDiscard={canArrange && selectedCards.length === 1}
             busy={pendingAction !== null}
             discardTarget={discardStillAvailable ? discardTarget : null}
