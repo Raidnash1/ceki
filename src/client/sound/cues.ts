@@ -3,7 +3,7 @@ import type { GameView, ServerView } from '../../shared/types.js';
 export type SoundCue = 'your_turn' | 'ceki' | 'idle';
 
 // Setelah sekian lama giliran tidak ada tindakan, pemain diingatkan dengan suara.
-export const IDLE_REMINDER_MS = 60_000;
+export const IDLE_REMINDER_MS = 30_000;
 
 // Decides which sounds to play for the change from one server view to the next.
 // A first view (page load, refresh, reconnect with no earlier view) never plays a sound.
