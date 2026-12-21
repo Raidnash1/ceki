@@ -226,7 +226,7 @@ Setiap aturan punya modul sendiri di `src/engine/`. Modul itu murni (tanpa I/O, 
 **Aturan.** Pemain Seri aktif jika Table-nya memuat minimal 1 Seri atau 4 Ace. Dua konteks:
 
 - **Table final:** combo yang sudah final. Dipakai untuk syarat mengambil Reel dari Discard (dihitung dari awal turn), untuk status Ceki, dan untuk pengelompokan Hand akhir.
-- **Table kerja:** Table final ditambah combo pending turn ini. Dipakai untuk memvalidasi `table_set`.
+- **Table kerja:** Table final ditambah combo pending turn ini. Dipakai untuk memvalidasi `table_set` dan untuk syarat Seri pada Reel yang diambil dari Discard di turn yang sama.
 
 Reel selain 4 Ace hanya boleh ada di Table jika Seri aktif pada Table kerja. 4 Ace boleh diturunkan kapan saja. Seri atau 4 Ace di Hand tidak mengaktifkan apa pun.
 
@@ -279,9 +279,10 @@ Reel selain 4 Ace hanya boleh ada di Table jika Seri aktif pada Table kerja. 4 A
 
 **Aturan.**
 
-- Setelah Draw, pemain berada di fase `arrange`. Aksi `table_set(groups)` mengatur combo pending. `groups` adalah daftar array id kartu. Setiap group harus combo valid (6.2). Semua kartu harus berasal dari Hand saat ini atau dari pending saat ini. Reel harus lolos 6.3. Hasilnya: pending menjadi `groups`, dan Hand menjadi sisa kartu. `table_set` boleh diulang sebanyak yang pemain mau. `groups = []` mengembalikan semua kartu pending ke Hand.
+- Pemain boleh menurunkan Seri sebelum Draw (fase `draw`). Setelah Draw, pemain berada di fase `arrange`. Aksi `table_set(groups)` mengatur combo pending. `groups` adalah daftar array id kartu. Setiap group harus combo valid (6.2). Semua kartu harus berasal dari Hand saat ini atau dari pending saat ini. Reel harus lolos 6.3. Hasilnya: pending menjadi `groups`, dan Hand menjadi sisa kartu. `table_set` boleh diulang sebanyak yang pemain mau. `groups = []` mengembalikan semua kartu pending ke Hand.
 - Selama belum Discard, combo pending boleh ditambah, dibongkar, dan ditarik kembali ke Hand. Combo di Table final dari turn sebelumnya tidak bisa diubah oleh siapa pun.
 - Pending tampil ke semua pemain langsung, dan menjadi final saat Discard.
+- **Hand awal turn** untuk pasangan Jago adalah Hand sebelum turn dimulai, yaitu Hand sekarang ditambah kartu pending turn ini.
 - **Penguncian (turn yang mengambil dari Discard).** Saat Discard, target T harus berada di salah satu group pending, dan group itu harus memuat kedua kartu dari minimal satu pasangan Jago yang dihitung dari Hand awal turn untuk T. Kartu lain, termasuk kartu di atas target yang ikut terambil, bebas diatur. Jika syarat gagal, Discard ditolak dengan `lock_violated` dan state tidak berubah. Syarat ini selalu bisa dipenuhi oleh pemain, jadi tidak membuat deadlock.
 - Turn yang mengambil dari Deck tidak punya penguncian.
 - Kartu yang tidak diturunkan tetap di Hand selama jumlahnya lolos batas (6.6).
@@ -526,7 +527,7 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 
 ### F6. Menyusun Table (Wajib)
 
-1. `table_set` dengan groups valid mengganti pending dan Hand sesuai 6.5.
+1. `table_set` dengan groups valid mengganti pending dan Hand sesuai 6.5. Berlaku di fase `draw` dan `arrange`.
 2. `table_set` yang tidak valid ditolak dengan kode yang tepat dan tidak mengubah state.
 3. `table_set` dengan `[]` mengembalikan semua kartu pending ke Hand.
 4. Pending langsung tampil ke semua pemain.

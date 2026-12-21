@@ -61,13 +61,19 @@ function validatePlayerAction(state: GameState, seat: number, action: PlayerActi
   if (state.status !== 'active' || match === null || match.status !== 'running') return 'game_not_active';
   if (seat !== match.turn.seat) return 'not_your_turn';
 
+  // Seri boleh diturunkan sebelum Draw. Buang hanya setelah Draw.
+  if (action.type === 'table_set') {
+    if (match.turn.phase !== 'draw' && match.turn.phase !== 'arrange') return 'wrong_phase';
+    return groupSetError(match, seat, action.groups);
+  }
+
   if (action.type === 'draw_deck' || action.type === 'draw_discard') {
     if (match.turn.phase !== 'draw') return 'wrong_phase';
     if (action.type === 'draw_deck') return match.deck.length === 0 ? 'deck_empty' : null;
     if (!isCardId(action.target)) return 'invalid_card';
     const result = validateDiscardTarget({
-      initialHand: match.hands[seat] ?? [],
-      finalTable: match.table[seat] ?? [],
+      initialHand: turnStartHand(match, seat),
+      finalTable: workingTable(match, seat),
       discard: match.discard,
       target: action.target,
       turnNumber: match.turn.number,
@@ -77,7 +83,6 @@ function validatePlayerAction(state: GameState, seat: number, action: PlayerActi
   }
 
   if (match.turn.phase !== 'arrange') return 'wrong_phase';
-  if (action.type === 'table_set') return groupSetError(match, seat, action.groups);
 
   if (!isCardId(action.card)) return 'invalid_card';
   const hand = match.hands[seat] ?? [];
@@ -130,7 +135,7 @@ function drawFromDiscard(match: MatchState, seat: number, target: CardId): Match
   const index = match.discard.indexOf(target);
   const takenCards = match.discard.slice(index);
   const hand = [...(match.hands[seat] ?? []), ...takenCards];
-  const completions = findJagoPairs(match.hands[seat] ?? [], target);
+  const completions = findJagoPairs(turnStartHand(match, seat), target);
   const take = { target, pairs: completions.map(({ pair }) => pair) };
   const triggeredTrap = match.pendingTrap?.cekiSeat === seat && takenCards.includes(match.pendingTrap.card)
     ? { makerSeat: match.pendingTrap.makerSeat, card: match.pendingTrap.card }
@@ -143,6 +148,18 @@ function drawFromDiscard(match: MatchState, seat: number, target: CardId): Match
     traps: triggeredTrap === null ? match.traps : [...match.traps, triggeredTrap],
     pendingTrap: match.pendingTrap?.cekiSeat === seat ? null : match.pendingTrap,
   };
+}
+
+// Hand awal turn: Hand sekarang ditambah kartu pending turn ini (yang mungkin sudah diturunkan sebelum Draw).
+function turnStartHand(match: MatchState, seat: number): CardId[] {
+  const pending = match.pending?.seat === seat ? match.pending.groups.flat() : [];
+  return [...(match.hands[seat] ?? []), ...pending];
+}
+
+// Table kerja: Table final ditambah pending turn ini. Dipakai untuk syarat Seri pada Reel.
+function workingTable(match: MatchState, seat: number): CardId[][] {
+  const pending = match.pending?.seat === seat ? match.pending.groups : [];
+  return [...(match.table[seat] ?? []), ...pending];
 }
 
 function setTable(match: MatchState, seat: number, groups: CardId[][]): MatchState {
