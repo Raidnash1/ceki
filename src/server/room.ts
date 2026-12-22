@@ -1,4 +1,4 @@
-import { DEFAULT_RULES, type Rules } from '../shared/constants.js';
+import { rulesForMode, type GameMode, type Rules } from '../shared/constants.js';
 import type { GameEvent, GamePlayer, GameRecord, GameState, ServerView } from '../shared/types.js';
 import { applyGameEvent } from '../engine/match.js';
 import { buildView } from '../engine/views.js';
@@ -11,7 +11,7 @@ import { SseHub } from './sse.js';
 const ENGINE_ERRORS = new Set([
   'invalid_card', 'invalid_combo', 'card_not_available', 'not_your_turn', 'wrong_phase', 'deck_empty',
   'too_early', 'unknown_target', 'no_jago', 'reel_needs_seri', 'lock_violated', 'card_not_in_hand',
-  'no_card_to_discard', 'hand_not_grouped', 'not_ceki', 'skip_wrong_phase', 'seat_not_released', 'already_seated',
+  'no_card_to_discard', 'hand_not_grouped', 'too_deep', 'not_ceki', 'skip_wrong_phase', 'seat_not_released', 'already_seated',
 ]);
 
 export function engineErrorCode(error: string): string {
@@ -38,7 +38,7 @@ export class Room {
   readonly chat = new RoomChat();
   readonly host: HostAuthority;
   readonly kickNotices = new Set<string>();
-  private readonly rules: Readonly<Rules>;
+  readonly rules: Readonly<Rules>;
   private record: GameRecord | null;
   private state: GameState | null;
   private queue: Promise<void> = Promise.resolve();
@@ -47,10 +47,11 @@ export class Room {
     readonly code: string,
     readonly hostKeyHash: string,
     readonly createdAt: string,
+    readonly mode: GameMode,
     private readonly deps: RoomDeps,
     game: RoomGame | null,
   ) {
-    this.rules = deps.rules ?? DEFAULT_RULES;
+    this.rules = deps.rules ?? rulesForMode(mode);
     this.record = game?.record ?? null;
     this.state = game?.state ?? null;
     this.host = new HostAuthority(hostKeyHash);
@@ -80,6 +81,7 @@ export class Room {
       roomCode: this.code,
       hostKeyHash: this.hostKeyHash,
       createdAt: this.createdAt,
+      mode: this.mode,
       game: this.record,
     };
   }
@@ -99,6 +101,7 @@ export class Room {
           connectedSessionIds: this.hub.connectedSessionIds(),
         }),
         social,
+        mode: this.mode,
       };
     }
     return {
@@ -109,6 +112,7 @@ export class Room {
         notice: this.kickNotices.has(sessionId) ? 'kicked' : null,
       }),
       social,
+      mode: this.mode,
     };
   }
 

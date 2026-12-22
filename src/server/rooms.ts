@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { LEGACY_ROOM_CODE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../shared/constants.js';
-import type { Rules } from '../shared/constants.js';
+import type { GameMode, Rules } from '../shared/constants.js';
 import { createHostKey, hashHostKey } from './host.js';
 import { Room, type RoomDeps } from './room.js';
 import { replayGameRecord, type RoomStore } from './store.js';
@@ -59,7 +59,7 @@ export class RoomRegistry {
         await this.store.writeRoom({ ...room, game: null });
         game = null;
       }
-      this.rooms.set(room.roomCode, new Room(room.roomCode, room.hostKeyHash, room.createdAt, this.deps, game));
+      this.rooms.set(room.roomCode, new Room(room.roomCode, room.hostKeyHash, room.createdAt, room.mode, this.deps, game));
     }
   }
 
@@ -75,19 +75,19 @@ export class RoomRegistry {
     const hostKeyHash = hashHostKey(key);
     const game = isFinal(state.status) ? null : { record, state };
     if (game === null) await this.store.archiveGame(record);
-    const room = new Room(LEGACY_ROOM_CODE, hostKeyHash, record.createdAt, this.deps, game);
+    const room = new Room(LEGACY_ROOM_CODE, hostKeyHash, record.createdAt, 'easy', this.deps, game);
     await this.store.writeRoom(room.snapshot());
     await this.store.retireLegacyGame();
     this.rooms.set(LEGACY_ROOM_CODE, room);
     onHostKey(key);
   }
 
-  async create(): Promise<{ roomCode: string; hostKey: string; room: Room }> {
+  async create(mode: GameMode = 'easy'): Promise<{ roomCode: string; hostKey: string; room: Room }> {
     const nextCode = this.options.roomCode ?? randomRoomCode;
     let code = nextCode();
     while (this.rooms.has(code) || code === LEGACY_ROOM_CODE) code = nextCode();
     const hostKey = (this.options.hostKey ?? createHostKey)();
-    const room = new Room(code, hashHostKey(hostKey), this.deps.now().toISOString(), this.deps, null);
+    const room = new Room(code, hashHostKey(hostKey), this.deps.now().toISOString(), mode, this.deps, null);
     await this.store.writeRoom(room.snapshot());
     this.rooms.set(code, room);
     return { roomCode: code, hostKey, room };

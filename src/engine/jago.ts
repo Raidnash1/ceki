@@ -1,7 +1,7 @@
-import { CARD_RANKS, getCardDetails, type CardId, type CardRank } from './cards.js';
-import { isSeriActive } from './combos.js';
+import { CARD_RANKS, getCardDetails, isJokerCard, type CardId, type CardRank } from './cards.js';
+import { classifyCombo, isSeriActive } from './combos.js';
 
-export type DiscardTargetError = 'too_early' | 'unknown_target' | 'no_jago' | 'reel_needs_seri';
+export type DiscardTargetError = 'too_early' | 'unknown_target' | 'no_jago' | 'reel_needs_seri' | 'too_deep';
 
 export type DiscardTargetResult =
   | { ok: true; cards: CardId[] }
@@ -10,6 +10,8 @@ export type DiscardTargetResult =
 export interface JagoCompletion {
   pair: readonly [CardId, CardId];
   kind: 'seri' | 'reel';
+  // Reel empat As (dengan joker) tidak membutuhkan Seri.
+  fourAce?: true;
 }
 
 export interface DiscardTargetInput {
@@ -19,6 +21,8 @@ export interface DiscardTargetInput {
   target: CardId;
   turnNumber: number;
   playerCount: number;
+  // Batas kartu teratas Buangan yang boleh diambil. Null = tanpa batas.
+  pickupLimit?: number | null;
 }
 
 const NUMBER_RANKS = new Set<CardRank>(['2', '3', '4', '5', '6', '7', '8', '9', '10']);
@@ -38,11 +42,22 @@ export function findJagoPairs(hand: readonly CardId[], target: CardId): JagoComp
   for (let firstIndex = 0; firstIndex < hand.length; firstIndex += 1) {
     const firstCard = hand[firstIndex]!;
     const first = getCardDetails(firstCard);
-    if (!first) continue;
     for (let secondIndex = firstIndex + 1; secondIndex < hand.length; secondIndex += 1) {
       const secondCard = hand[secondIndex]!;
+      // Joker menggantikan kartu apa pun: pasangan diuji langsung sebagai kombinasi dengan Target.
+      if (isJokerCard(firstCard) || isJokerCard(secondCard)) {
+        const combo = classifyCombo([firstCard, secondCard, target]);
+        if (combo !== null) {
+          completions.push({
+            pair: [firstCard, secondCard],
+            kind: combo.kind,
+            ...(combo.kind === 'reel' && combo.fourAce === true ? { fourAce: true as const } : {}),
+          });
+        }
+        continue;
+      }
       const second = getCardDetails(secondCard);
-      if (!second) continue;
+      if (!first || !second) continue;
 
       if (
         first.rank === second.rank &&
@@ -89,8 +104,13 @@ export function validateDiscardTarget(input: DiscardTargetInput): DiscardTargetR
   const targetIndex = input.discard.indexOf(input.target);
   if (targetIndex === -1) return { ok: false, code: 'unknown_target' };
 
+  if (input.pickupLimit !== undefined && input.pickupLimit !== null &&
+    input.discard.length - targetIndex > input.pickupLimit) {
+    return { ok: false, code: 'too_deep' };
+  }
+
   const completions = findJagoPairs(input.initialHand, input.target);
-  const hasSeri = completions.some(({ kind }) => kind === 'seri');
+  const hasSeri = completions.some(({ kind, fourAce }) => kind === 'seri' || fourAce === true);
   const hasReel = completions.some(({ kind }) => kind === 'reel');
   if (!hasSeri && !hasReel) return { ok: false, code: 'no_jago' };
 

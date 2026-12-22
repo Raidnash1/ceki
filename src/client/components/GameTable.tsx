@@ -22,6 +22,7 @@ import { GameControls } from './GameControls.js';
 import { GameResults } from './GameResults.js';
 import { GameSeat } from './GameSeat.js';
 import { HandPanel } from './HandPanel.js';
+import { comboColorIndexes } from '../combo-colors.js';
 
 interface GameTableProps {
   view: GameView;
@@ -69,6 +70,10 @@ export function GameTable({ view }: GameTableProps) {
   // Seri boleh diturunkan atau ditarik kembali sebelum Draw dan sesudahnya. Buang hanya setelah Draw.
   const canSetTable = matchRunning && isOwnTurn;
   const pendingGroups = ownSeat?.pending ?? [];
+  const comboColors = useMemo(
+    () => comboColorIndexes(orderedHand, [...(ownSeat?.table ?? []), ...pendingGroups]),
+    [orderedHand, ownSeat?.table, pendingGroups],
+  );
   // Tutup: harus memilih satu kartu di Hand sebagai Finisher, dan sisa Hand bisa dibagi menjadi combo.
   const ownCeki = ownSeat?.ceki === true;
   const canClose = canArrange && selectedCards.length === 1 && (ownSeat?.closeFinishers ?? []).includes(selectedCards[0]!);
@@ -274,6 +279,7 @@ export function GameTable({ view }: GameTableProps) {
           onToggleCard={toggleSelectedCard}
           onReorder={reorderHand}
           onToggleAutoSort={changeAutoSort}
+          comboColors={comboColors}
         />
         <div className="game-controls-column">
           {!ownSeat && <p className="game-no-seat" role="status">{id.game.noSeat}</p>}

@@ -145,7 +145,7 @@ function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCod
         </div>
       )}
       <div className={`room-pane room-pane--table${mobileTab === 'chat' ? ' room-pane--away' : ''}`}>
-        <RoomBar roomCode={roomCode} isHost={view.viewer.isHost} />
+        <RoomBar roomCode={roomCode} isHost={view.viewer.isHost} mode={view.mode} />
         {view.phase === 'lobby' ? (
           <>
             <section className="welcome-panel">

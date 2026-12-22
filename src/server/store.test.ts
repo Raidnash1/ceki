@@ -30,7 +30,7 @@ function gameRecord(): GameRecord {
 }
 
 function roomFile(game: GameRecord | null): StoredRoom {
-  return { schemaVersion: 2, roomCode: ROOM_CODE, hostKeyHash: HASH, createdAt: TIME, game };
+  return { schemaVersion: 2, roomCode: ROOM_CODE, hostKeyHash: HASH, createdAt: TIME, mode: 'easy', game };
 }
 
 async function writeRoomText(directory: string, text: string): Promise<void> {

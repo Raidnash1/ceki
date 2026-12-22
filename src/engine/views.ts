@@ -28,7 +28,7 @@ function closeFields(match: MatchState, seat: number): { closeFinishers: CardId[
   return { closeFinishers: closeOptions(match, seat) };
 }
 
-const CARD_ORDER = new Map(buildDeck().map((card, index) => [card, index]));
+const CARD_ORDER = new Map(buildDeck(true).map((card, index) => [card, index]));
 
 export function buildView(input: GameViewInput): GameView;
 export function buildView(input: LobbyViewInput): LobbyView;

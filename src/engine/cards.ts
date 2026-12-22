@@ -3,7 +3,12 @@ export const CARD_SUITS = ['s', 'h', 'd', 'c'] as const;
 
 export type CardRank = (typeof CARD_RANKS)[number];
 export type CardSuit = (typeof CARD_SUITS)[number];
-export type CardId = `${CardRank}${CardSuit}`;
+// Joker hanya ada di mode sulit: keempat 8 menjadi joker. Setelah dibuang, joker menjadi 8 biasa.
+export const JOKER_IDS = ['J1', 'J2', 'J3', 'J4'] as const;
+export type JokerId = (typeof JOKER_IDS)[number];
+const JOKER_LITERAL: Readonly<Record<JokerId, `8${CardSuit}`>> = { J1: '8s', J2: '8h', J3: '8d', J4: '8c' };
+
+export type CardId = `${CardRank}${CardSuit}` | JokerId;
 
 export interface CardDetails {
   rank: CardRank;
@@ -41,11 +46,28 @@ export function parseCard(text: string): ParseCardResult {
   return { ok: true, card: `${rank}${suit}` as CardId };
 }
 
-export function buildDeck(): CardId[] {
-  return CARD_SUITS.flatMap((suit) => CARD_RANKS.map((rank) => `${rank}${suit}` as CardId));
+export function isJokerCard(card: string): card is JokerId {
+  return (JOKER_IDS as readonly string[]).includes(card);
+}
+
+// Kartu biasa yang digantikan joker ketika joker dibuang.
+export function jokerLiteral(card: JokerId): CardId {
+  return JOKER_LITERAL[card];
+}
+
+export function buildDeck(withJokers = false): CardId[] {
+  return CARD_SUITS.flatMap((suit) => CARD_RANKS.map((rank) => {
+    if (withJokers && rank === '8') return jokerPlaceholder(suit);
+    return `${rank}${suit}` as CardId;
+  }));
+}
+
+function jokerPlaceholder(suit: CardSuit): CardId {
+  return (Object.keys(JOKER_LITERAL) as JokerId[]).find((joker) => JOKER_LITERAL[joker] === `8${suit}`)!;
 }
 
 export function formatCard(card: CardId): string {
+  if (isJokerCard(card)) return 'Joker';
   const details = getCardDetails(card);
   if (!details) throw new TypeError('Card id must be canonical.');
   return `${details.rank}${SUIT_SYMBOL[details.suit]}`;
@@ -56,5 +78,5 @@ export function getCardDetails(card: string): CardDetails | null {
 }
 
 export function isCardId(card: string): card is CardId {
-  return CARD_DETAILS.has(card);
+  return CARD_DETAILS.has(card) || isJokerCard(card);
 }

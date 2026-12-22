@@ -37,6 +37,7 @@ function deltaScores(deltas: readonly number[]): MatchScore[] {
     combo: total,
     finisher: 0,
     unmatched: 0,
+    joker: 0,
     trap: 0,
     explosion: 0,
     total,
@@ -62,6 +63,8 @@ function endedMatch(endReason: MatchState['endReason'], endSeat: number, hand: C
     traps: [],
     ceki: { 0: false, 1: false, 2: false, 3: false },
     pendingTrap: null,
+    pickupLimit: null,
+    jokerDiscards: {},
   };
 }
 

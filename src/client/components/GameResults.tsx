@@ -60,6 +60,7 @@ function ScoreDetails({ score, gameTotal }: { score: MatchScore | undefined; gam
         <ScoreCell label={id.game.scoreCombo} value={score?.combo ?? null} />
         <ScoreCell label={id.game.scoreFinisher} value={score?.finisher ?? null} />
         <ScoreCell label={id.game.scoreUnmatched} value={score?.unmatched ?? null} />
+        {score?.joker ? <ScoreCell label={id.game.scoreJoker} value={score.joker} /> : null}
         <ScoreCell label={id.game.scoreTrap} value={score?.trap ?? null} />
         <ScoreCell label={id.game.scoreExplosion} value={score?.explosion ?? null} />
         <ScoreCell label={id.game.scoreMatchTotal} value={score?.total ?? null} total />

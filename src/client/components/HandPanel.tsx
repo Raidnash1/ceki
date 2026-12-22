@@ -1,8 +1,9 @@
 import { useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import type { CardId } from '../../engine/cards.js';
 import { id } from '../i18n/id.js';
 import { moveHandCard } from '../hand-order.js';
+import { COMBO_COLORS } from '../combo-colors.js';
 import { cardLabel, PlayingCard } from './PlayingCard.js';
 
 interface HandPanelProps {
@@ -12,9 +13,11 @@ interface HandPanelProps {
   onToggleCard: (card: CardId) => void;
   onReorder: (cards: CardId[]) => void;
   onToggleAutoSort: (enabled: boolean) => void;
+  // Nomor combo tiap kartu yang sudah jadi combo (lihat combo-colors.ts).
+  comboColors: ReadonlyMap<CardId, number>;
 }
 
-export function HandPanel({ cards, selectedCards, autoSort, onToggleCard, onReorder, onToggleAutoSort }: HandPanelProps) {
+export function HandPanel({ cards, selectedCards, autoSort, onToggleCard, onReorder, onToggleAutoSort, comboColors }: HandPanelProps) {
   const draggedCard = useRef<CardId | null>(null);
   const suppressClick = useRef(false);
 
@@ -53,10 +56,15 @@ export function HandPanel({ cards, selectedCards, autoSort, onToggleCard, onReor
         <ol className="game-hand-cards" aria-label={id.game.handLabel}>
           {cards.map((card) => {
             const selected = selectedCards.includes(card);
+            const combo = comboColors.get(card);
+            const comboStyle = combo === undefined
+              ? undefined
+              : ({ '--combo-color': COMBO_COLORS[combo % COMBO_COLORS.length] } as CSSProperties);
             return (
               <li key={card}>
                 <button
-                  className="game-hand-card"
+                  className={combo === undefined ? 'game-hand-card' : 'game-hand-card game-hand-card--combo'}
+                  style={comboStyle}
                   type="button"
                   draggable={!autoSort}
                   aria-label={cardLabel(card)}

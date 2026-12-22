@@ -23,6 +23,7 @@ const errors: Readonly<Record<string, string>> = {
   card_not_in_hand: 'Kartu itu tidak ada di Hand-mu.',
   no_card_to_discard: 'Tidak ada kartu yang dapat dibuang.',
   hand_not_grouped: 'Sisa kartu belum bisa dibagi menjadi combo untuk Tutup.',
+  too_deep: 'Kartu itu terlalu dalam di Buangan. Mode sulit hanya boleh mengambil kartu paling atas.',
   not_ceki: 'Kamu belum berstatus Ceki.',
 
   skip_wrong_phase: 'Giliran hanya dapat dilewati pada tahap ambil kartu.',
@@ -46,6 +47,12 @@ export const id = {
     createTitle: 'Buat room baru',
     createDescription: 'Kamu jadi host room ini. Setelah room dibuat, simpan URL host yang muncul.',
     createButton: 'Buat room',
+    modeLegend: 'Tingkat permainan',
+    modeNames: { easy: 'Mudah', hard: 'Sulit' },
+    modeHelp: {
+      easy: 'Aturan dasar. Semua kartu biasa.',
+      hard: 'Empat 8 jadi joker. Buangan hanya bisa diambil dari atas, maksimal 7 kartu (4 pemain) atau 9 kartu (3 pemain). Joker yang tersisa atau dibuang kena -25.',
+    },
     creating: 'Membuat room…',
     joinTitle: 'Masuk room',
     joinDescription: 'Masukkan kode room dari temanmu.',
@@ -63,6 +70,7 @@ export const id = {
   room: {
     share: 'Bagikan',
     shareText: (code: string): string => `Ayo main Ceki di room ${code}!`,
+    modeLabel: 'Mode',
     codeLabel: 'Kode room',
     inviteLabel: 'Link untuk teman',
     copy: 'Salin',
@@ -167,6 +175,7 @@ export const id = {
     scoreFinisher: 'Finisher',
     scoreUnmatched: 'Unmatched',
     scoreTrap: 'Trap',
+    scoreJoker: 'Joker',
     scoreExplosion: 'Explosion',
     scoreMatchTotal: 'Total match',
     scoreGameTotal: 'Total game',
@@ -241,6 +250,8 @@ export const id = {
     selectedDiscardTarget: (card: string): string => `Target dipilih: ${card}.`,
     suitNames: { s: 'sekop', h: 'hati', d: 'wajik', c: 'keriting' },
     cardLabel: (rank: string, suit: string): string => `Kartu ${rank} ${suit}`,
+    jokerLabel: 'Joker',
+    jokerCorner: 'JK',
   },
   chat: {
     eyebrow: 'Obrolan',

@@ -1,4 +1,4 @@
-import { CARD_RANKS, CARD_SUITS, isCardId, type CardId } from '../engine/cards.js';
+import { CARD_RANKS, CARD_SUITS, isCardId, isJokerCard, type CardId } from '../engine/cards.js';
 
 type HandOrderStorage = Pick<Storage, 'getItem' | 'setItem'>;
 type ActiveGameStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -78,6 +78,8 @@ export function moveHandCard(
 // Urutan otomatis: kartu dikelompokkan per jenis (sekop, hati, wajik, keriting), lalu per nomor.
 export function sortHandAutomatically(hand: readonly CardId[]): CardId[] {
   return [...hand].sort((a, b) => {
+    // Joker (mode sulit) selalu di akhir.
+    if (isJokerCard(a) || isJokerCard(b)) return Number(isJokerCard(a)) - Number(isJokerCard(b));
     const suitDifference = CARD_SUITS.indexOf(suitOf(a)) - CARD_SUITS.indexOf(suitOf(b));
     if (suitDifference !== 0) return suitDifference;
     return CARD_RANKS.indexOf(rankOf(a)) - CARD_RANKS.indexOf(rankOf(b));

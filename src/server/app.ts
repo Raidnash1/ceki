@@ -3,7 +3,8 @@ import { isIPv4 } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
-import { APP_NAME, BODY_LIMIT_BYTES, DEFAULT_RULES, DEFAULT_PORT, MAX_PLAYERS, MIN_PLAYERS, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from '../shared/constants.js';
+import { APP_NAME, BODY_LIMIT_BYTES, DEFAULT_PORT, MAX_PLAYERS, MIN_PLAYERS, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from '../shared/constants.js';
+import { parseGameModeBody } from './validation.js';
 import type { Rules } from '../shared/constants.js';
 import type { GameEvent, GamePlayer } from '../shared/types.js';
 import { buildDeck, type CardId } from '../engine/cards.js';
@@ -45,7 +46,7 @@ export interface AppOptions {
   now?: () => Date;
   gameId?: () => string;
   playerId?: () => string;
-  deckFactory?: () => CardId[];
+  deckFactory?: (jokers: boolean) => CardId[];
   rules?: Readonly<Rules>;
   development?: boolean;
 }
@@ -65,8 +66,8 @@ async function readClientFile(filePath: string): Promise<Buffer | null> {
   }
 }
 
-function shuffledDeck(): CardId[] {
-  const deck = buildDeck();
+function shuffledDeck(jokers: boolean): CardId[] {
+  const deck = buildDeck(jokers);
   for (let index = deck.length - 1; index > 0; index -= 1) {
     const target = randomInt(index + 1);
     [deck[index], deck[target]] = [deck[target]!, deck[index]!];
@@ -118,7 +119,6 @@ export function createApp(options: AppOptions = {}) {
   const app = Fastify({ bodyLimit: BODY_LIMIT_BYTES });
   const dataDir = options.dataDir ?? process.env.TCEKI_DATA_DIR ?? resolve(process.cwd(), 'data');
   const clock = options.now ?? (() => new Date());
-  const rules = options.rules ?? DEFAULT_RULES;
   const store = new RoomStore(dataDir, { now: () => clock().getTime() });
   const hostKeyFactory = typeof options.hostKey === 'function'
     ? options.hostKey
@@ -126,7 +126,8 @@ export function createApp(options: AppOptions = {}) {
   const registryOptions: RegistryOptions = {
     store,
     now: clock,
-    rules,
+    // Tanpa opsi rules, setiap room memakai aturan sesuai mode yang dipilih saat dibuat.
+    ...(options.rules === undefined ? {} : { rules: options.rules }),
     hostKey: hostKeyFactory,
     ...(options.roomCode === undefined ? {} : { roomCode: options.roomCode }),
     ...(options.playerId === undefined ? {} : { playerId: options.playerId }),
@@ -212,7 +213,9 @@ export function createApp(options: AppOptions = {}) {
 
   app.post('/api/rooms', async (request, reply) => {
     const sessionId = getSessionId(request, reply);
-    const created = await registry.create();
+    const mode = parseGameModeBody(request.body);
+    if (mode === null) return sendError(reply, 'bad_request');
+    const created = await registry.create(mode);
     created.room.host.assign(sessionId);
     created.room.publish();
     return reply.code(200).send({ roomCode: created.roomCode, hostKey: created.hostKey });
@@ -346,10 +349,10 @@ export function createApp(options: AppOptions = {}) {
       sessionId: playerSessionId,
       name,
     }));
-    const initial = createInitialGameState(players, rules);
+    const initial = createInitialGameState(players, room.rules);
     if (!initial.ok) return sendError(reply, engineErrorCode(initial.error));
-    const event: GameEvent = { type: 'match_started', matchIndex: 1, starterSeat: 0, deck: deckFactory(), at: makeEventTime() };
-    const applied = applyGameEvent(initial.value, event, rules);
+    const event: GameEvent = { type: 'match_started', matchIndex: 1, starterSeat: 0, deck: deckFactory(room.rules.jokers), at: makeEventTime() };
+    const applied = applyGameEvent(initial.value, event, room.rules);
     if (!applied.ok) return sendError(reply, engineErrorCode(applied.error));
     await room.startGame({
       schemaVersion: 1,
@@ -384,7 +387,7 @@ export function createApp(options: AppOptions = {}) {
       type: 'match_started',
       matchIndex: match.matchIndex + 1,
       starterSeat: nextStarterSeat(state),
-      deck: deckFactory(),
+      deck: deckFactory(room.rules.jokers),
       at: makeEventTime(),
     };
     const error = await room.commit(event);

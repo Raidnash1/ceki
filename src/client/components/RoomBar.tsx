@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { ApiError, deleteActiveRoom } from '../api.js';
 import { clearHostUrl, readHostUrl } from '../hostUrl.js';
 import { messageForErrorCode, id } from '../i18n/id.js';
+import type { GameMode } from '../../shared/constants.js';
 
 interface RoomBarProps {
   roomCode: string;
   isHost: boolean;
+  mode: GameMode;
 }
 
 // Room code, invite link, the host URL (creator only, shown until dismissed), and host-only delete.
-export function RoomBar({ roomCode, isHost }: RoomBarProps) {
+export function RoomBar({ roomCode, isHost, mode }: RoomBarProps) {
   const [hostUrl, setHostUrl] = useState<string | null>(() => (isHost ? readHostUrl(roomCode) : null));
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,6 +59,7 @@ export function RoomBar({ roomCode, isHost }: RoomBarProps) {
         <div>
           <p className="section-kicker">{id.room.codeLabel}</p>
           <p className="room-code" aria-label={`${id.room.codeLabel} ${roomCode}`}>{roomCode}</p>
+          <p className="panel-description">{id.room.modeLabel}: {id.home.modeNames[mode]}</p>
         </div>
         <div className="room-invite">
           <p className="section-kicker">{id.room.inviteLabel}</p>

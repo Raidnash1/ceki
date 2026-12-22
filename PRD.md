@@ -342,11 +342,11 @@ Reel selain 4 Ace hanya boleh ada di Table jika Seri aktif pada Table kerja. 4 A
 
 ### 6.8 Akhir match
 
-**Aturan.** Tiga penyebab. Urutan pengecekan setelah event `discarded`: Explosion, lalu Ceki win. Cek Deck habis dilakukan di awal turn berikutnya.
+**Aturan.** Tiga penyebab. Urutan pengecekan setelah event `discarded`: Explosion, lalu Ceki win, lalu Deck habis.
 
 1. **Explosion:** 6.6.
 2. **Ceki win:** setelah Discard (dan tanpa Explosion), Hand kosong atau seluruh Hand bisa dibagi habis menjadi combo valid disjoint (Reel mengikuti 6.3 terhadap Table final pemain itu, 4 Ace selalu boleh). Kartu yang baru dibuang adalah Finisher. Tutup: pemain yang sedang Arrange boleh menutup match jika sisa Hand bisa dibagi habis menjadi combo sah. Tutup selalu memakai Finisher: pemain memilih satu kartu di Hand (setelah Draw) sebagai Finisher. Kartu itu ditaruh sebagai penutup, bukan di Buangan. Meski seluruh Hand sudah combo sebelum Draw, Tutup tetap menunggu Draw. Combo sisa dibagi otomatis dan diturunkan saat Tutup. Pemain tidak wajib menurunkan semua kartu lebih dulu. Jika mengambil kartu dari Buangan, kelompok yang memuat kartu itu harus sudah diturunkan. Tombol Ceki (hanya saat berstatus Ceki) memutar suara Ceki di semua pemain room, tanpa mengubah permainan. Kartu sisa itu menjadi Finisher dan ditaruh sebagai penutup, bukan masuk Buangan. Ceki win karena Tutup (Hand kosong). Pemain bisa menahan (hold) dengan membuang kartu lain, sehingga Hand tidak lagi habis terbagi dan match berlanjut.
-3. **Deck habis:** di awal turn pemain, jika Deck kosong dan pemain tidak punya target valid di Discard (6.4, termasuk syarat 1 putaran), match berakhir saat itu tanpa aksi pemain. Jika punya target valid, pemain wajib mengambil dari Discard (tidak bisa Draw dari Deck).
+3. **Deck habis:** match berakhir setelah pemain yang mengambil kartu Deck terakhir membuang kartu (setelah cek Explosion dan Ceki win). Match tidak berakhir sebelum itu, dan tidak ada giliran lain di antaranya.
 
 Finisher hanya ada pada Ceki win. Ceki win bisa terjadi saat kartu yang dicari adalah kartu terakhir Deck. Match yang berakhir karena Deck habis tidak punya Finisher.
 
@@ -470,6 +470,28 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 **Input tidak valid.** `invalid_name`, `name_taken`, `room_full`, `game_in_progress`.
 
 **Test wajib.** Contoh di atas. Dua join dari sesi yang sama menghasilkan satu pemain. Hapus otomatis setelah 30 detik terputus (jam palsu).
+
+### 6.14 Mode permainan (Mudah dan Sulit)
+
+**Aturan.** Pembuat room memilih mode saat membuat room, `Mudah` atau `Sulit`. Mode berlaku untuk seluruh permainan di room itu. Mudah memakai aturan 6.1 sampai 6.13. Sulit menambah aturan berikut:
+
+1. Empat 8 (8♠ 8♥ 8♦ 8♣) menjadi joker. Joker menggantikan kartu apa pun di combo. Poin combo dihitung dari kartu pengganti yang poinnya paling tinggi.
+2. Ambil dari Buangan hanya kartu paling atas: maksimal 7 kartu (4 pemain) atau 9 kartu (3 pemain). Target yang lebih dalam ditolak `too_deep`.
+3. Joker yang masih di Hand saat match berakhir kena -25 per joker. Berlaku di semua akhir match kecuali Explosion.
+4. Membuang joker kena -25 dan permainan lanjut. Joker yang dibuang menjadi 8 biasa di Buangan. Membuang joker tidak pernah menang Ceki.
+5. Joker sebagai Finisher bernilai 25.
+6. Joker tidak bisa diambil dari Buangan. Setelah dibuang, joker menjadi 8 biasa untuk semua aturan.
+7. Finisher udara: Ceki yang ditutup pada giliran ketika pemain mengambil kartu dari Deck (bukan dari Buangan). Hanya Finisher yang mendapat poin. Pemain lain bernilai 0, dan Trap tidak berlaku (bernilai 0 untuk semua).
+
+**Benar.** Di mode Sulit, `J1 7♠ 9♠` membentuk Seri (J1 sebagai 8♠). Ambil dari Buangan dengan Target di urutan ke-7 dari atas (4 pemain) diterima. Tutup dengan Joker sebagai Finisher mendapat 25 poin.
+
+**Salah.** Joker tanpa kartu pengganti yang sah (`J1 2♥ A♣`) tidak membentuk combo. Ambil dari Buangan di luar batas kartu teratas. Membuang joker sebagai penutup Ceki.
+
+**Input tidak valid.** `too_deep` (Target lebih dalam dari batas). Kode error lain sama dengan Mudah. Mode yang tidak dikenal ditolak `bad_request`.
+
+**Catatan.** Penalti Explosion menggantikan semua poin match, termasuk penalti joker. Penalti joker yang dibuang juga tidak dihitung pada Explosion.
+
+**Test wajib.** `src/engine/hard-mode.test.ts` (joker sebagai pengganti, poin, penalti, batas Buangan, joker dibuang, finisher udara, joker sebagai Finisher). `src/shared/constants.test.ts` (aturan tiap mode). `src/server/app.test.ts` (mode disimpan, mode tak dikenal ditolak, deck room sulit memakai joker dan dimuat ulang).
 
 ## 7. Fitur dan acceptance criteria
 
@@ -701,7 +723,7 @@ Semua endpoint di bawah `/api`, JSON. Endpoint yang berkaitan dengan game atau l
 
 Nama path boleh disesuaikan agent selama dicatat di `DECISIONS.md`.
 
-Kode error: `room_not_found`, `invalid_name`, `name_taken`, `room_full`, `game_in_progress`, `not_in_lobby`, `not_host`, `bad_host_key`, `bad_player_count`, `not_all_ready`, `no_game`, `not_your_turn`, `wrong_phase`, `deck_empty`, `too_early`, `no_jago`, `reel_needs_seri`, `unknown_target`, `invalid_card`, `invalid_combo`, `card_not_available`, `lock_violated`, `card_not_in_hand`, `no_card_to_discard`, `skip_wrong_phase`, `seat_connected`, `seat_not_released`, `already_seated`, `bad_request`, `chat_empty`, `chat_too_long`, `too_fast`, `invalid_emoji`.
+Kode error: `room_not_found`, `invalid_name`, `name_taken`, `room_full`, `game_in_progress`, `not_in_lobby`, `not_host`, `bad_host_key`, `bad_player_count`, `not_all_ready`, `no_game`, `not_your_turn`, `wrong_phase`, `deck_empty`, `too_early`, `no_jago`, `reel_needs_seri`, `unknown_target`, `invalid_card`, `invalid_combo`, `card_not_available`, `lock_violated`, `card_not_in_hand`, `no_card_to_discard`, `skip_wrong_phase`, `seat_connected`, `seat_not_released`, `already_seated`, `bad_request`, `chat_empty`, `chat_too_long`, `too_fast`, `invalid_emoji`, `hand_not_grouped`, `not_ceki`, `too_deep`.
 
 ### 8.5 Penyimpanan
 

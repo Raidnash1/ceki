@@ -1,6 +1,6 @@
 import { DEFAULT_RULES, type PointValues, type Rules } from '../shared/constants.js';
-import { CARD_RANKS, CARD_SUITS, getCardDetails, type CardId, type CardRank } from './cards.js';
-import { classifyCombo, type ComboClassification } from './combos.js';
+import { CARD_RANKS, CARD_SUITS, getCardDetails, isJokerCard, type CardId, type CardRank } from './cards.js';
+import { bestResolution, classifyCombo, type ComboClassification } from './combos.js';
 
 export interface HandGroup {
   cards: CardId[];
@@ -14,6 +14,8 @@ export interface HandGrouping {
   unmatched: CardId[];
   comboPoints: number;
   unmatchedPoints: number;
+  // Joker yang tidak dipakai di kombinasi. Kena penalti joker, bukan poin kartu.
+  unmatchedJokers: number;
   totalPoints: number;
 }
 
@@ -39,6 +41,14 @@ function cardPoints(card: CardId, values: PointValues): number {
   if (rank === 'A') return values.ace;
   if (rank && FACE_RANKS.has(rank)) return values.face;
   return values.number;
+}
+
+// Poin kombinasi: joker dihitung dari kartu pengganti yang poinnya paling tinggi.
+function comboPoints(cards: readonly CardId[], rules: Readonly<Rules>): number {
+  const resolved = cards.some(isJokerCard)
+    ? bestResolution(cards, (card) => cardPoints(card, rules.comboPoints)) ?? cards
+    : cards;
+  return resolved.reduce((sum, card) => sum + cardPoints(card, rules.comboPoints), 0);
 }
 
 function sortComboCards(cards: readonly CardId[], combo: ComboClassification): CardId[] {
@@ -101,14 +111,14 @@ export function groupHand(
   rules: Readonly<Rules> = DEFAULT_RULES,
 ): HandGrouping {
   if (hand.length === 0) {
-    return { groups: [], unmatched: [], comboPoints: 0, unmatchedPoints: 0, totalPoints: 0 };
+    return { groups: [], unmatched: [], comboPoints: 0, unmatchedPoints: 0, unmatchedJokers: 0, totalPoints: 0 };
   }
 
   const candidatesByCard: Candidate[][] = Array.from({ length: hand.length }, () => []);
   for (const comboCandidate of findComboCandidates(hand, seriActive)) {
     const candidate: Candidate = {
       ...comboCandidate,
-      points: comboCandidate.cards.reduce((sum, card) => sum + cardPoints(card, rules.comboPoints), 0),
+      points: comboPoints(comboCandidate.cards, rules),
     };
     for (let index = 0; index < hand.length; index += 1) {
       if ((candidate.mask & (1 << index)) !== 0) candidatesByCard[index]!.push(candidate);
@@ -125,7 +135,10 @@ export function groupHand(
     while ((remaining & (1 << firstIndex)) === 0) firstIndex += 1;
 
     const firstBit = 1 << firstIndex;
-    let best = solve(remaining & ~firstBit);
+    // Joker yang tidak dipakai dihitung sebagai penalti, sehingga pembagian dipilih dengan memperhitungkannya.
+    const skipped = isJokerCard(hand[firstIndex]!) ? rules.jokerPenalty : 0;
+    const restSkipped = solve(remaining & ~firstBit);
+    let best: Plan = { points: restSkipped.points + skipped, groups: restSkipped.groups };
     for (const candidate of candidatesByCard[firstIndex]!) {
       if ((candidate.mask & remaining) !== candidate.mask) continue;
 
@@ -147,14 +160,17 @@ export function groupHand(
     points,
   }));
   const unmatched = hand.filter((_, index) => (usedMask & (1 << index)) === 0);
-  const comboPoints = best.points;
-  const unmatchedPoints = unmatched.reduce((sum, card) => sum + cardPoints(card, rules.unmatchedPoints), 0);
+  const groupPoints = best.groups.reduce((sum, candidate) => sum + candidate.points, 0);
+  const unmatchedLiteral = unmatched.filter((card) => !isJokerCard(card));
+  const unmatchedPoints = unmatchedLiteral.reduce((sum, card) => sum + cardPoints(card, rules.unmatchedPoints), 0);
+  const unmatchedJokers = unmatched.length - unmatchedLiteral.length;
 
   return {
     groups,
     unmatched,
-    comboPoints,
+    comboPoints: groupPoints,
     unmatchedPoints,
-    totalPoints: comboPoints + unmatchedPoints,
+    unmatchedJokers,
+    totalPoints: groupPoints + unmatchedPoints,
   };
 }

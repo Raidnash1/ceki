@@ -1,4 +1,4 @@
-import { DEFAULT_RULES, type PlayerCount } from '../shared/constants.js';
+import { DEFAULT_RULES, type PlayerCount, type Rules } from '../shared/constants.js';
 import type { GamePlayer, GameState } from '../shared/types.js';
 import { applyGameEvent, createPlayerEvent, type PlayerAction } from './match.js';
 import { createInitialGameState } from './game.js';
@@ -34,29 +34,29 @@ export function testPlayers(count: PlayerCount): GamePlayer[] {
   }));
 }
 
-export function startTestGame(count: PlayerCount, deck: readonly CardId[]): GameState {
-  const initial = createPlayerState(testPlayers(count));
+export function startTestGame(count: PlayerCount, deck: readonly CardId[], rules: Readonly<Rules> = DEFAULT_RULES): GameState {
+  const initial = createPlayerState(testPlayers(count), rules);
   const started = applyGameEvent(initial, {
     type: 'match_started',
     matchIndex: 1,
     starterSeat: 0,
     deck: [...deck],
     at: TEST_TIME,
-  });
+  }, rules);
   if (!started.ok) throw new Error(`Could not start test match: ${started.error}`);
   return started.value;
 }
 
-function createPlayerState(players: readonly GamePlayer[]): GameState {
-  const result = createInitialGameState(players, DEFAULT_RULES);
+function createPlayerState(players: readonly GamePlayer[], rules: Readonly<Rules>): GameState {
+  const result = createInitialGameState(players, rules);
   if (!result.ok) throw new Error(`Could not create test game: ${result.error}`);
   return result.value;
 }
 
-export function play(state: GameState, seat: number, action: PlayerAction): GameState {
+export function play(state: GameState, seat: number, action: PlayerAction, rules: Readonly<Rules> = DEFAULT_RULES): GameState {
   const event = createPlayerEvent(state, seat, action, TEST_TIME);
   if (!event.ok) throw new Error(`Invalid test action ${action.type}: ${event.error}`);
-  const next = applyGameEvent(state, event.value);
+  const next = applyGameEvent(state, event.value, rules);
   if (!next.ok) throw new Error(`Could not apply test action ${action.type}: ${next.error}`);
   return next.value;
 }
