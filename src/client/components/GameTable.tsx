@@ -18,6 +18,7 @@ import { appendTableGroup } from '../table-groups.js';
 import { DeckPanel } from './DeckPanel.js';
 import { DiscardPanel } from './DiscardPanel.js';
 import { GameActions, type GameActionError, type GameActionKey } from './GameActions.js';
+import { CardMenu } from './CardMenu.js';
 import { GameControls } from './GameControls.js';
 import { GameResults } from './GameResults.js';
 import { GameSeat } from './GameSeat.js';
@@ -56,6 +57,9 @@ export function GameTable({ view }: GameTableProps) {
   const [discardTarget, setDiscardTarget] = useState<CardId | null>(null);
   const [pendingAction, setPendingAction] = useState<GameActionKey | null>(null);
   const [actionError, setActionError] = useState<GameActionError | null>(null);
+  const [cardMenu, setCardMenu] = useState<CardId | null>(null);
+  // Di layar sempit daftar pemain mulai tertutup agar meja lebih lega.
+  const [seatsOpen, setSeatsOpen] = useState(() => !window.matchMedia('(max-width: 45rem)').matches);
   const match = view.match;
   const ownSeat = view.players.find((player) => player.seat === view.viewer.seat);
   const ownHand = useMemo(() => ownSeat?.hand ?? [], [ownSeat?.hand]);
@@ -143,7 +147,7 @@ export function GameTable({ view }: GameTableProps) {
     }
   }
 
-  async function handleAction(action: GameActionKey): Promise<void> {
+  async function handleAction(action: GameActionKey, cardOverride?: CardId): Promise<void> {
     if (match === null || ownSeat === undefined) return;
     let succeeded = false;
     switch (action) {
@@ -163,16 +167,17 @@ export function GameTable({ view }: GameTableProps) {
       case 'take-back':
         succeeded = await runAction(action, { type: 'table_set', groups: [] });
         break;
-      case 'close':
-        if (selectedCards.length !== 1) return;
-        succeeded = await runAction(action, { type: 'close', finisher: selectedCards[0]! });
+      case 'close': {
+        const finisher = cardOverride ?? (selectedCards.length === 1 ? selectedCards[0] : undefined);
+        if (finisher === undefined) return;
+        succeeded = await runAction(action, { type: 'close', finisher });
         break;
+      }
       case 'ceki':
         succeeded = await runTaunt();
         break;
       case 'discard': {
-        if (selectedCards.length !== 1) return;
-        const [card] = selectedCards;
+        const card = cardOverride ?? (selectedCards.length === 1 ? selectedCards[0] : undefined);
         if (card === undefined) return;
         succeeded = await runAction(action, { type: 'discard', card });
         break;
@@ -251,16 +256,35 @@ export function GameTable({ view }: GameTableProps) {
         </p>
       )}
 
-      <section className="game-seat-grid" aria-label={id.game.seatsLabel}>
-        {view.players.map((player) => (
+      <details
+        className="game-seat-collapse collapsible"
+        open={seatsOpen}
+        onToggle={(event) => setSeatsOpen(event.currentTarget.open)}
+      >
+        <summary className="collapsible-summary">
+          <span className="section-kicker">{id.game.seatsLabel}</span>
+          <span className="collapsible-chevron" aria-hidden="true" />
+        </summary>
+        <section className="game-seat-grid" aria-label={id.game.seatsLabel}>
+          {view.players.map((player) => (
+            <GameSeat
+              key={player.playerId}
+              player={player}
+              total={view.totals[player.seat] ?? 0}
+              isTurn={match.status === 'running' && match.turn.seat === player.seat}
+            />
+          ))}
+        </section>
+      </details>
+      {!seatsOpen && matchRunning && currentPlayer !== undefined && (
+        <section className="game-seat-grid game-seat-grid--turn-only" aria-label={id.game.seatsLabel}>
           <GameSeat
-            key={player.playerId}
-            player={player}
-            total={view.totals[player.seat] ?? 0}
-            isTurn={match.status === 'running' && match.turn.seat === player.seat}
+            player={currentPlayer}
+            total={view.totals[currentPlayer.seat] ?? 0}
+            isTurn
           />
-        ))}
-      </section>
+        </section>
+      )}
       <div className="game-board">
         <div className="game-piles">
         <DiscardPanel
@@ -274,10 +298,10 @@ export function GameTable({ view }: GameTableProps) {
 
       <div className="game-bottom">
         <HandPanel
+          onOpenCardMenu={setCardMenu}
           cards={orderedHand}
           selectedCards={selectedCards}
           autoSort={autoSort}
-          onToggleCard={toggleSelectedCard}
           onReorder={reorderHand}
           onToggleAutoSort={changeAutoSort}
           comboColors={comboColors}
@@ -299,6 +323,22 @@ export function GameTable({ view }: GameTableProps) {
           />
         </div>
       </div>
+      {cardMenu !== null && orderedHand.includes(cardMenu) && (
+        <CardMenu
+          card={cardMenu}
+          selected={selectedCards.includes(cardMenu)}
+          canDiscard={canArrange}
+          canClose={canArrange && (ownSeat?.closeFinishers ?? []).includes(cardMenu)}
+          canLayDown={canSetTable && selectedCards.length !== 0}
+          busy={pendingAction !== null}
+          onToggle={() => toggleSelectedCard(cardMenu)}
+          onAction={(action) => {
+            setCardMenu(null);
+            void handleAction(action, cardMenu);
+          }}
+          onClose={() => setCardMenu(null)}
+        />
+      )}
       <GameControls view={view} />
     </>
   );

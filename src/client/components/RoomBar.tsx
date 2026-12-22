@@ -18,6 +18,8 @@ export function RoomBar({ roomCode, isHost, mode }: RoomBarProps) {
   const [error, setError] = useState<string | null>(null);
   const inviteUrl = `${window.location.origin}/r/${roomCode}`;
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  // Di layar sempit kode room mulai tertutup agar tidak memakan ruang.
+  const [startOpen] = useState(() => !window.matchMedia('(max-width: 45rem)').matches);
 
   async function copyInvite(): Promise<void> {
     try {
@@ -54,7 +56,12 @@ export function RoomBar({ roomCode, isHost, mode }: RoomBarProps) {
   }
 
   return (
-    <section className="room-bar panel" aria-label={id.room.codeLabel}>
+    <details className="room-bar panel collapsible" open={startOpen} aria-label={id.room.codeLabel}>
+      <summary className="collapsible-summary">
+        <span className="section-kicker">{id.room.codeLabel}</span>
+        <span className="collapsible-code">{roomCode}</span>
+        <span className="collapsible-chevron" aria-hidden="true" />
+      </summary>
       <div className="room-bar-row">
         <div>
           <p className="section-kicker">{id.room.codeLabel}</p>
@@ -108,6 +115,6 @@ export function RoomBar({ roomCode, isHost, mode }: RoomBarProps) {
         </div>
       )}
       {error !== null && <p className="inline-error" role="alert">{error}</p>}
-    </section>
+    </details>
   );
 }

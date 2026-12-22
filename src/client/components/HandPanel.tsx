@@ -10,14 +10,14 @@ interface HandPanelProps {
   cards: readonly CardId[];
   selectedCards: readonly CardId[];
   autoSort: boolean;
-  onToggleCard: (card: CardId) => void;
+  onOpenCardMenu: (card: CardId) => void;
   onReorder: (cards: CardId[]) => void;
   onToggleAutoSort: (enabled: boolean) => void;
   // Nomor combo tiap kartu yang sudah jadi combo (lihat combo-colors.ts).
   comboColors: ReadonlyMap<CardId, number>;
 }
 
-export function HandPanel({ cards, selectedCards, autoSort, onToggleCard, onReorder, onToggleAutoSort, comboColors }: HandPanelProps) {
+export function HandPanel({ cards, selectedCards, autoSort, onOpenCardMenu, onReorder, onToggleAutoSort, comboColors }: HandPanelProps) {
   const draggedCard = useRef<CardId | null>(null);
   const suppressClick = useRef(false);
 
@@ -76,7 +76,7 @@ export function HandPanel({ cards, selectedCards, autoSort, onToggleCard, onReor
                       suppressClick.current = false;
                       return;
                     }
-                    onToggleCard(card);
+                    onOpenCardMenu(card);
                   }}
                   onKeyDown={(event) => handleKeyDown(event, card)}
                   onDragStart={(event) => {
