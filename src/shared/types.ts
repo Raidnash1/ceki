@@ -1,5 +1,5 @@
 import type { GameMode } from './constants.js';
-import type { CardId } from '../engine/cards.js';
+import type { CardId, JokerLiterals } from '../engine/cards.js';
 
 export interface GamePlayer {
   seat: number;
@@ -56,6 +56,8 @@ export interface MatchState {
   pickupLimit: number | null;
   // Jumlah joker yang dibuang per seat (kena penalti).
   jokerDiscards: Record<number, number>;
+  // Kartu biasa yang diwakili tiap joker pada match ini.
+  jokerLiterals: JokerLiterals;
 }
 
 export interface MatchScore {
@@ -100,7 +102,7 @@ export interface EventBase {
 }
 
 export type GameEvent =
-  | (EventBase & { type: 'match_started'; matchIndex: number; starterSeat: number; deck: CardId[] })
+  | (EventBase & { type: 'match_started'; matchIndex: number; starterSeat: number; deck: CardId[]; jokerLiterals?: JokerLiterals })
   | (EventBase & { type: 'drew_from_deck'; seat: number })
   | (EventBase & { type: 'drew_from_discard'; seat: number; target: CardId })
   | (EventBase & { type: 'table_set'; seat: number; groups: CardId[][] })
@@ -183,6 +185,8 @@ export interface GameView {
     finisher: CardId | null;
     deckCount: number;
     discard: CardId[];
+    // Kartu yang diwakili tiap joker pada match ini (hanya mode sulit).
+    jokerLiterals?: JokerLiterals;
     turn: PublicTurnState;
     scores: MatchScore[] | null;
   };

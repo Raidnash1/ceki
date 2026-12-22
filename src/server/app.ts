@@ -7,7 +7,7 @@ import { APP_NAME, BODY_LIMIT_BYTES, DEFAULT_PORT, MAX_PLAYERS, MIN_PLAYERS, SES
 import { parseGameModeBody } from './validation.js';
 import type { Rules } from '../shared/constants.js';
 import type { GameEvent, GamePlayer } from '../shared/types.js';
-import { buildDeck, type CardId } from '../engine/cards.js';
+import { buildDeck, randomJokerLiterals, type CardId } from '../engine/cards.js';
 import { createInitialGameState, nextStarterSeat } from '../engine/game.js';
 import { applyGameEvent, createPlayerEvent } from '../engine/match.js';
 import { createHostKey } from './host.js';
@@ -351,7 +351,14 @@ export function createApp(options: AppOptions = {}) {
     }));
     const initial = createInitialGameState(players, room.rules);
     if (!initial.ok) return sendError(reply, engineErrorCode(initial.error));
-    const event: GameEvent = { type: 'match_started', matchIndex: 1, starterSeat: 0, deck: deckFactory(room.rules.jokers), at: makeEventTime() };
+    const event: GameEvent = {
+      type: 'match_started',
+      matchIndex: 1,
+      starterSeat: 0,
+      deck: deckFactory(room.rules.jokers),
+      ...(room.rules.jokers ? { jokerLiterals: randomJokerLiterals(randomInt) } : {}),
+      at: makeEventTime(),
+    };
     const applied = applyGameEvent(initial.value, event, room.rules);
     if (!applied.ok) return sendError(reply, engineErrorCode(applied.error));
     await room.startGame({
@@ -388,6 +395,7 @@ export function createApp(options: AppOptions = {}) {
       matchIndex: match.matchIndex + 1,
       starterSeat: nextStarterSeat(state),
       deck: deckFactory(room.rules.jokers),
+      ...(room.rules.jokers ? { jokerLiterals: randomJokerLiterals(randomInt) } : {}),
       at: makeEventTime(),
     };
     const error = await room.commit(event);

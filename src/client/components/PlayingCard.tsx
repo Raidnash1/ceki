@@ -1,4 +1,6 @@
-import { getCardDetails, isJokerCard, jokerLiteral, type CardId, type CardSuit } from '../../engine/cards.js';
+import { useContext } from 'react';
+import { getCardDetails, isJokerCard, type CardId, type CardSuit } from '../../engine/cards.js';
+import { JokerLiteralsContext } from '../joker-literals.js';
 import { id } from '../i18n/id.js';
 
 const suitSymbols: Record<CardSuit, string> = {
@@ -22,7 +24,8 @@ interface PlayingCardProps {
 
 export function PlayingCard({ card, size }: PlayingCardProps) {
   // Joker tampil persis seperti kartu aslinya (8 yang digantikannya).
-  const details = getCardDetails(isJokerCard(card) ? jokerLiteral(card) : card);
+  const jokerLiterals = useContext(JokerLiteralsContext);
+  const details = getCardDetails(isJokerCard(card) ? jokerLiterals[card] : card);
   if (details === null) throw new TypeError('Card id must be canonical.');
   const symbol = suitSymbols[details.suit];
   const color = details.suit === 'h' || details.suit === 'd' ? 'red' : 'black';

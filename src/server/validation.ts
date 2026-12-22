@@ -1,6 +1,6 @@
 import { MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, type GameMode } from '../shared/constants.js';
 import type { GameEvent, GamePlayer, GameRecord } from '../shared/types.js';
-import { isJokerCard, parseCard, type CardId } from '../engine/cards.js';
+import { isJokerCard, isValidJokerLiterals, parseCard, type CardId } from '../engine/cards.js';
 import type { PlayerAction } from '../engine/match.js';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -86,9 +86,10 @@ function isGameEvent(value: unknown): value is GameEvent {
 
   switch (value.type) {
     case 'match_started':
-      return hasOnlyKeys(value, ['type', 'at', 'matchIndex', 'starterSeat', 'deck']) &&
+      return hasOnlyKeys(value, ['type', 'at', 'matchIndex', 'starterSeat', 'deck', 'jokerLiterals']) &&
         typeof value.matchIndex === 'number' && Number.isSafeInteger(value.matchIndex) && value.matchIndex > 0 &&
-        isSeat(value.starterSeat) && isCardArray(value.deck);
+        isSeat(value.starterSeat) && isCardArray(value.deck) &&
+        (value.jokerLiterals === undefined || isValidJokerLiterals(value.jokerLiterals));
     case 'drew_from_deck':
     case 'turn_skipped':
     case 'seat_released':

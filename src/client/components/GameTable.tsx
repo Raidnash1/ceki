@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { CardId } from '../../engine/cards.js';
+import { DEFAULT_JOKER_LITERALS, type CardId } from '../../engine/cards.js';
 import type { GameView } from '../../shared/types.js';
 import { ApiError, post } from '../api.js';
 import { IDLE_REMINDER_MS } from '../sound/cues.js';
@@ -19,6 +19,9 @@ import { DeckPanel } from './DeckPanel.js';
 import { DiscardPanel } from './DiscardPanel.js';
 import { GameActions, type GameActionError, type GameActionKey } from './GameActions.js';
 import { CardMenu } from './CardMenu.js';
+import { JokerLiteralsContext } from '../joker-literals.js';
+import { ChoiceSheet } from './ChoiceSheet.js';
+import { JokerNotice } from './JokerNotice.js';
 import { GameControls } from './GameControls.js';
 import { GameResults } from './GameResults.js';
 import { GameSeat } from './GameSeat.js';
@@ -27,6 +30,8 @@ import { comboColorIndexes } from '../combo-colors.js';
 
 interface GameTableProps {
   view: GameView;
+  // Mode sulit: kartu 8 diganti joker, ditampilkan pemberitahuan tiap awal match.
+  jokerMode?: boolean;
 }
 
 function activeGameKey(): string {
@@ -37,7 +42,7 @@ function activeGameKey(): string {
   }
 }
 
-export function GameTable({ view }: GameTableProps) {
+export function GameTable({ view, jokerMode = false }: GameTableProps) {
   const [gameKey] = useState(activeGameKey);
   const [handOrder, setHandOrder] = useState<CardId[]>(() => {
     try {
@@ -58,6 +63,8 @@ export function GameTable({ view }: GameTableProps) {
   const [pendingAction, setPendingAction] = useState<GameActionKey | null>(null);
   const [actionError, setActionError] = useState<GameActionError | null>(null);
   const [cardMenu, setCardMenu] = useState<CardId | null>(null);
+  const [discardMenu, setDiscardMenu] = useState<CardId | null>(null);
+  const [jokerSeenMatch, setJokerSeenMatch] = useState<number | null>(null);
   // Di layar sempit daftar pemain mulai tertutup agar meja lebih lega.
   const [seatsOpen, setSeatsOpen] = useState(() => !window.matchMedia('(max-width: 45rem)').matches);
   const match = view.match;
@@ -238,6 +245,7 @@ export function GameTable({ view }: GameTableProps) {
   const phaseText = match.turn.phase === 'draw' ? id.game.drawPhase : id.game.arrangePhase;
 
   return (
+    <JokerLiteralsContext.Provider value={match.jokerLiterals ?? DEFAULT_JOKER_LITERALS}>
     <>
       <header className="game-heading">
         <div>
@@ -290,9 +298,16 @@ export function GameTable({ view }: GameTableProps) {
         <DiscardPanel
           cards={match.discard}
           selectedCard={discardTarget}
-          onSelectCard={setDiscardTarget}
+          onSelectCard={(card) => {
+            setDiscardTarget(card);
+            setDiscardMenu(card);
+          }}
         />
-        <DeckPanel count={match.deckCount} />
+        <DeckPanel
+          count={match.deckCount}
+          canDraw={canDraw}
+          onDraw={() => void handleAction('draw-deck')}
+        />
         </div>
       </div>
 
@@ -305,6 +320,9 @@ export function GameTable({ view }: GameTableProps) {
           onReorder={reorderHand}
           onToggleAutoSort={changeAutoSort}
           comboColors={comboColors}
+          onToggleCard={toggleSelectedCard}
+          canLayDown={canSetTable && selectedCards.length !== 0}
+          onLayDown={() => void handleAction('lay-down')}
         />
         <div className="game-controls-column">
           {!ownSeat && <p className="game-no-seat" role="status">{id.game.noSeat}</p>}
@@ -323,6 +341,29 @@ export function GameTable({ view }: GameTableProps) {
           />
         </div>
       </div>
+      {discardMenu !== null && (
+        <ChoiceSheet
+          title={id.game.discardMenuTitle}
+          card={discardMenu}
+          items={[
+            {
+              label: id.game.drawDiscardButton,
+              disabled: !(canDraw && discardStillAvailable),
+              onSelect: () => {
+                setDiscardMenu(null);
+                void handleAction('draw-discard');
+              },
+            },
+          ]}
+          onClose={() => setDiscardMenu(null)}
+        />
+      )}
+      {jokerMode && matchRunning && jokerSeenMatch !== match.matchIndex && (
+        <JokerNotice
+          literals={match.jokerLiterals ?? DEFAULT_JOKER_LITERALS}
+          onClose={() => setJokerSeenMatch(match.matchIndex)}
+        />
+      )}
       {cardMenu !== null && orderedHand.includes(cardMenu) && (
         <CardMenu
           card={cardMenu}
@@ -341,5 +382,6 @@ export function GameTable({ view }: GameTableProps) {
       )}
       <GameControls view={view} />
     </>
+    </JokerLiteralsContext.Provider>
   );
 }

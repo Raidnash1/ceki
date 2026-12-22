@@ -6,7 +6,7 @@ import type {
   GameState,
   MatchState,
 } from '../shared/types.js';
-import { isCardId, isJokerCard, jokerLiteral, type CardId } from './cards.js';
+import { isCardId, isJokerCard, type CardId } from './cards.js';
 import { findCekiCards } from './ceki.js';
 import { isSeriActive, classifyCombo } from './combos.js';
 import { findJagoPairs, validateDiscardTarget } from './jago.js';
@@ -214,7 +214,7 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
   };
   const tables = { ...match.table, [seat]: newTable };
   // Joker yang dibuang menjadi 8 biasa di Buangan dan kena penalti. Membuang joker tidak pernah menang Ceki.
-  const discarded: CardId = isJokerCard(event.card) ? jokerLiteral(event.card) : event.card;
+  const discarded: CardId = isJokerCard(event.card) ? match.jokerLiterals[event.card] : event.card;
   const joker = discarded !== event.card;
   const base: MatchState = {
     ...match,

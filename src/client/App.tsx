@@ -173,7 +173,7 @@ function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCod
                 <p className="field-help">{id.room.spectatorDescription}</p>
               </section>
             )}
-            <GameTable view={view} />
+            <GameTable view={view} jokerMode={view.mode === 'hard'} />
           </>
         )}
       </div>

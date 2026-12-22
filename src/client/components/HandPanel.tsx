@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import type { CardId } from '../../engine/cards.js';
 import { id } from '../i18n/id.js';
@@ -6,20 +6,47 @@ import { moveHandCard } from '../hand-order.js';
 import { COMBO_COLORS } from '../combo-colors.js';
 import { cardLabel, PlayingCard } from './PlayingCard.js';
 
+// Ketuk sekali = pilih, ketuk dua kali = menu aksi, tahan = pindahkan kartu.
+const LONG_PRESS_MS = 450;
+const DOUBLE_TAP_MS = 300;
+
 interface HandPanelProps {
   cards: readonly CardId[];
   selectedCards: readonly CardId[];
   autoSort: boolean;
+  onToggleCard: (card: CardId) => void;
   onOpenCardMenu: (card: CardId) => void;
   onReorder: (cards: CardId[]) => void;
   onToggleAutoSort: (enabled: boolean) => void;
   // Nomor combo tiap kartu yang sudah jadi combo (lihat combo-colors.ts).
   comboColors: ReadonlyMap<CardId, number>;
+  canLayDown: boolean;
+  onLayDown: () => void;
 }
 
-export function HandPanel({ cards, selectedCards, autoSort, onOpenCardMenu, onReorder, onToggleAutoSort, comboColors }: HandPanelProps) {
+export function HandPanel({
+  cards,
+  selectedCards,
+  autoSort,
+  onToggleCard,
+  onOpenCardMenu,
+  onReorder,
+  onToggleAutoSort,
+  comboColors,
+  canLayDown,
+  onLayDown,
+}: HandPanelProps) {
   const draggedCard = useRef<CardId | null>(null);
   const suppressClick = useRef(false);
+  const pressTimer = useRef<number | null>(null);
+  const pendingTap = useRef<{ card: CardId; timer: number } | null>(null);
+  // Kartu yang sedang dipindah (setelah tahan); ketuk kartu lain untuk menaruhnya di sana.
+  const [movingCard, setMovingCard] = useState<CardId | null>(null);
+
+  useEffect(() => () => {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    if (pendingTap.current !== null) window.clearTimeout(pendingTap.current.timer);
+  }, []);
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, card: CardId): void {
     if (autoSort) return;
@@ -29,6 +56,47 @@ export function HandPanel({ cards, selectedCards, autoSort, onOpenCardMenu, onRe
     if (target === undefined) return;
     event.preventDefault();
     onReorder(moveHandCard(cards, card, target, event.key === 'ArrowRight' ? 'after' : 'before'));
+  }
+
+  function startPress(card: CardId): void {
+    suppressClick.current = false;
+    if (autoSort) return;
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      suppressClick.current = true;
+      setMovingCard(card);
+    }, LONG_PRESS_MS);
+  }
+
+  function endPress(): void {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+  }
+
+  function handleTap(card: CardId): void {
+    if (movingCard !== null) {
+      if (movingCard !== card) onReorder(moveHandCard(cards, movingCard, card, 'before'));
+      setMovingCard(null);
+      return;
+    }
+    const pending = pendingTap.current;
+    if (pending !== null) {
+      window.clearTimeout(pending.timer);
+      pendingTap.current = null;
+      if (pending.card === card) {
+        onOpenCardMenu(card);
+        return;
+      }
+    }
+    // Tunggu sebentar: jika ada ketukan kedua pada kartu yang sama, yang dibuka adalah menunya.
+    const timer = window.setTimeout(() => {
+      pendingTap.current = null;
+      onToggleCard(card);
+    }, DOUBLE_TAP_MS);
+    pendingTap.current = { card, timer };
   }
 
   return (
@@ -60,10 +128,13 @@ export function HandPanel({ cards, selectedCards, autoSort, onOpenCardMenu, onRe
             const comboStyle = combo === undefined
               ? undefined
               : ({ '--combo-color': COMBO_COLORS[combo % COMBO_COLORS.length] } as CSSProperties);
+            const classes = ['game-hand-card'];
+            if (combo !== undefined) classes.push('game-hand-card--combo');
+            if (movingCard === card) classes.push('game-hand-card--moving');
             return (
               <li key={card}>
                 <button
-                  className={combo === undefined ? 'game-hand-card' : 'game-hand-card game-hand-card--combo'}
+                  className={classes.join(' ')}
                   style={comboStyle}
                   type="button"
                   draggable={!autoSort}
@@ -71,12 +142,17 @@ export function HandPanel({ cards, selectedCards, autoSort, onOpenCardMenu, onRe
                   aria-describedby="game-hand-help"
                   aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
                   aria-pressed={selected}
+                  onPointerDown={() => startPress(card)}
+                  onPointerUp={endPress}
+                  onPointerLeave={endPress}
+                  onPointerCancel={endPress}
+                  onContextMenu={(event) => event.preventDefault()}
                   onClick={() => {
                     if (suppressClick.current) {
                       suppressClick.current = false;
                       return;
                     }
-                    onOpenCardMenu(card);
+                    handleTap(card);
                   }}
                   onKeyDown={(event) => handleKeyDown(event, card)}
                   onDragStart={(event) => {
@@ -104,7 +180,17 @@ export function HandPanel({ cards, selectedCards, autoSort, onOpenCardMenu, onRe
           })}
         </ol>
       )}
-      <p className="game-hand-help" id="game-hand-help">{autoSort ? id.game.handHelpAuto : id.game.handHelp}</p>
+      {selectedCards.length > 1 && (
+        <div className="game-hand-laydown">
+          <button className="button button--secondary" type="button" disabled={!canLayDown} onClick={onLayDown}>
+            {id.game.layDownButton}
+          </button>
+        </div>
+      )}
+      <p className="game-hand-help" id="game-hand-help">
+        {movingCard !== null ? id.game.moveCardHint : autoSort ? id.game.handHelpAuto : id.game.handHelp}
+      </p>
+      <p className="game-hand-gesture">{id.game.handGestureHint}</p>
     </section>
   );
 }
