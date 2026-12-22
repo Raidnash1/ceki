@@ -1,3 +1,4 @@
+import type { GameMode } from './constants.js';
 import type { CardId } from '../engine/cards.js';
 
 export interface GamePlayer {
@@ -51,6 +52,10 @@ export interface MatchState {
   traps: Trap[];
   ceki: Record<number, boolean>;
   pendingTrap: PendingTrap | null;
+  // Batas pengambilan Buangan untuk match ini (mode sulit). Null = tanpa batas.
+  pickupLimit: number | null;
+  // Jumlah joker yang dibuang per seat (kena penalti).
+  jokerDiscards: Record<number, number>;
 }
 
 export interface MatchScore {
@@ -58,6 +63,7 @@ export interface MatchScore {
   combo: number;
   finisher: number;
   unmatched: number;
+  joker: number;
   trap: number;
   explosion: number;
   total: number;
@@ -136,6 +142,7 @@ export type EngineError =
   | 'card_not_in_hand'
   | 'no_card_to_discard'
   | 'hand_not_grouped'
+  | 'too_deep'
   | 'not_ceki'
   | 'skip_wrong_phase'
   | 'seat_not_released'
@@ -234,4 +241,4 @@ export interface RoomSocial {
   sounds: BoardSound[];
 }
 
-export type ServerView = (GameView | LobbyView) & { social: RoomSocial };
+export type ServerView = (GameView | LobbyView) & { social: RoomSocial; mode: GameMode };

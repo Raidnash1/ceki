@@ -39,6 +39,14 @@ function partitionableSubsets(hand: readonly CardId[], seriActive: boolean): boo
   return Array.from({ length: subsetCount }, (_, subset) => canPartition(subset));
 }
 
+// Mode joker: kartu pelengkap dicoba satu per satu (termasuk joker di Deck) karena pola kartu literal tidak cukup.
+function completingWithJokers(cards: readonly CardId[], candidates: readonly CardId[], seriActive: boolean): CardId[] {
+  return candidates.filter((candidate) => {
+    const combo = classifyCombo([...cards, candidate]);
+    return combo !== null && (combo.kind !== 'reel' || combo.fourAce === true || seriActive);
+  });
+}
+
 function completingCards(cards: readonly CardId[], seriActive: boolean): CardId[] {
   if (cards.length < 2) return [];
   const details = cards.map(getCardDetails);
@@ -82,12 +90,13 @@ export function findCekiCards(
   hand: readonly CardId[],
   ownTable: readonly (readonly CardId[])[],
   allTableCards: readonly CardId[],
+  jokers = false,
 ): CardId[] {
   if (hand.length === 0) return [];
 
   const unavailable = new Set<CardId>([...hand, ...allTableCards]);
   const seriActive = isSeriActive(ownTable);
-  const deck = buildDeck();
+  const deck = buildDeck(jokers);
   const candidates = deck.filter((card) => !unavailable.has(card));
   const candidateSet = new Set(candidates);
   const partitionable = partitionableSubsets(hand, seriActive);
@@ -103,7 +112,10 @@ export function findCekiCards(
     for (let groupMask = 1; groupMask <= allCardsMask; groupMask += 1) {
       if ((groupMask & baseMask) !== groupMask || partitionable[baseMask ^ groupMask] !== true) continue;
       const groupCards = hand.filter((_, index) => (groupMask & (1 << index)) !== 0);
-      for (const candidate of completingCards(groupCards, seriActive)) {
+      const completing = jokers
+        ? completingWithJokers(groupCards, candidates, seriActive)
+        : completingCards(groupCards, seriActive);
+      for (const candidate of completing) {
         if (candidateSet.has(candidate)) outs.add(candidate);
       }
     }

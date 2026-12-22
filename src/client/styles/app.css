@@ -1225,6 +1225,12 @@ input:focus-visible {
   line-height: 1;
 }
 
+/* Kartu yang sudah jadi combo di tangan: border berwarna sesuai nomor combo. */
+.game-hand-card--combo .playing-card-face {
+  border-width: 3px;
+  border-color: var(--combo-color);
+}
+
 .playing-card-face--hand {
   width: var(--card-hand-width);
   height: var(--card-hand-height);

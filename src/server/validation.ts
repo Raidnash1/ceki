@@ -1,6 +1,6 @@
-import { MAX_PLAYERS, MIN_PLAYERS, NAME_MAX } from '../shared/constants.js';
+import { MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, type GameMode } from '../shared/constants.js';
 import type { GameEvent, GamePlayer, GameRecord } from '../shared/types.js';
-import { parseCard, type CardId } from '../engine/cards.js';
+import { isJokerCard, parseCard, type CardId } from '../engine/cards.js';
 import type { PlayerAction } from '../engine/match.js';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -11,6 +11,14 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
+// Body pembuatan room: { mode } opsional. Tanpa body atau tanpa mode berarti mode mudah.
+export function parseGameModeBody(value: unknown): GameMode | null {
+  if (value === undefined || value === null) return 'easy';
+  if (!isRecord(value) || !Object.keys(value).every((key) => key === 'mode')) return null;
+  if (value.mode === undefined) return 'easy';
+  return value.mode === 'easy' || value.mode === 'hard' ? value.mode : null;
+}
+
 export function normalizePlayerName(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const name = value.trim();
@@ -19,6 +27,8 @@ export function normalizePlayerName(value: unknown): string | null {
 }
 
 function parseCardValue(value: unknown): CardId | null {
+  // Joker (mode sulit) hanya dikenali lewat id-nya, bukan lewat teks kartu.
+  if (typeof value === 'string' && isJokerCard(value)) return value;
   if (typeof value !== 'string') return null;
   const parsed = parseCard(value);
   return parsed.ok ? parsed.card : null;

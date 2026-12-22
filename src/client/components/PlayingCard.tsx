@@ -1,4 +1,4 @@
-import { getCardDetails, type CardId, type CardSuit } from '../../engine/cards.js';
+import { getCardDetails, isJokerCard, jokerLiteral, type CardId, type CardSuit } from '../../engine/cards.js';
 import { id } from '../i18n/id.js';
 
 const suitSymbols: Record<CardSuit, string> = {
@@ -9,6 +9,7 @@ const suitSymbols: Record<CardSuit, string> = {
 };
 
 export function cardLabel(card: CardId): string {
+  if (isJokerCard(card)) return id.game.jokerLabel;
   const details = getCardDetails(card);
   if (details === null) throw new TypeError('Card id must be canonical.');
   return id.game.cardLabel(details.rank, id.game.suitNames[details.suit]);
@@ -20,7 +21,8 @@ interface PlayingCardProps {
 }
 
 export function PlayingCard({ card, size }: PlayingCardProps) {
-  const details = getCardDetails(card);
+  // Joker tampil persis seperti kartu aslinya (8 yang digantikannya).
+  const details = getCardDetails(isJokerCard(card) ? jokerLiteral(card) : card);
   if (details === null) throw new TypeError('Card id must be canonical.');
   const symbol = suitSymbols[details.suit];
   const color = details.suit === 'h' || details.suit === 'd' ? 'red' : 'black';

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildDeck } from '../engine/cards.js';
 import { completeDeck } from '../engine/test-helpers.js';
 import { nextStarterSeat } from '../engine/game.js';
-import { DEFAULT_RULES, MAX_SSE_CONNECTIONS, MIN_PLAYERS } from '../shared/constants.js';
+import { DEFAULT_RULES, HARD_RULES, MAX_SSE_CONNECTIONS, MIN_PLAYERS } from '../shared/constants.js';
 import type { CardId } from '../engine/cards.js';
 import type { GameRecord, ServerView } from '../shared/types.js';
 import { createApp, LOOPBACK_HOST, parseBindHost, type AppOptions } from './app.js';
@@ -524,5 +524,36 @@ describe('rooms', () => {
     const restarted = await makeTwoRoomApp(dataDir, (key) => keys.push(key));
     expect(keys).toHaveLength(1);
     expect((await restarted.inject({ method: 'GET', url: '/api/rooms/LEGACY' })).statusCode).toBe(200);
+  });
+});
+
+describe('mode permainan room', () => {
+  it('menyimpan mode yang dipilih dan menolak mode yang tidak dikenal', async () => {
+    const dataDir = await makeDirectory();
+    const app = await makeAppAt(dataDir);
+    const unknown = await app.inject({ method: 'POST', url: '/api/rooms', payload: { mode: 'gila' }, headers: { cookie: cookie(CREATOR_SESSION) } });
+    expect(unknown.statusCode).toBe(400);
+
+    const created = await app.inject({ method: 'POST', url: '/api/rooms', payload: { mode: 'hard' }, headers: { cookie: cookie(CREATOR_SESSION) } });
+    expect(created.statusCode).toBe(200);
+    expect((await readRoomFile(dataDir)).mode).toBe('hard');
+  });
+
+  it('room sulit memakai deck dengan joker dan batas Buangan, dan tetap bisa dimuat ulang', async () => {
+    const dataDir = await makeDirectory();
+    const app = await makeAppAt(dataDir, { deckFactory: (jokers) => buildDeck(jokers) });
+    const created = await app.inject({ method: 'POST', url: '/api/rooms', payload: { mode: 'hard' }, headers: { cookie: cookie(CREATOR_SESSION) } });
+    expect(created.statusCode).toBe(200);
+    await claimHost(app);
+    await joinReadyPlayers(app);
+    expect((await post(app, '/api/game/start', HOST_SESSION)).statusCode).toBe(200);
+
+    const game = await readGameRecord(dataDir);
+    const started = game.events[0];
+    expect(started?.type === 'match_started' && started.deck.includes('J1')).toBe(true);
+
+    const loaded = await loadGame(dataDir);
+    expect(loaded).not.toBeNull();
+    expect(loaded!.state.currentMatch!.pickupLimit).toBe(HARD_RULES.discardPickupLimit![PLAYER_SESSIONS.length as 3 | 4]);
   });
 });

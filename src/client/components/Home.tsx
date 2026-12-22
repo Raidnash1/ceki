@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { GAME_MODES, type GameMode } from '../../shared/constants.js';
 import { ApiError, createRoom, roomExists } from '../api.js';
 import { saveHostUrl } from '../hostUrl.js';
 import { messageForErrorCode, id } from '../i18n/id.js';
@@ -9,12 +10,13 @@ export function Home() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<GameMode>('easy');
 
   async function create(): Promise<void> {
     setBusy('create');
     setError(null);
     try {
-      const room = await createRoom();
+      const room = await createRoom(mode);
       saveHostUrl(room.roomCode, `${window.location.origin}/r/${room.roomCode}?host=${room.hostKey}`);
       window.location.assign(`/r/${room.roomCode}`);
     } catch (caught) {
@@ -75,6 +77,21 @@ export function Home() {
         <section className="panel action-panel">
           <p className="section-kicker">{id.home.createTitle}</p>
           <p className="panel-description">{id.home.createDescription}</p>
+          <fieldset className="mode-choice" disabled={busy !== null}>
+            <legend>{id.home.modeLegend}</legend>
+            {GAME_MODES.map((option) => (
+              <label key={option} className="mode-option">
+                <input
+                  type="radio"
+                  name="game-mode"
+                  value={option}
+                  checked={mode === option}
+                  onChange={() => setMode(option)}
+                />
+                <span><strong>{id.home.modeNames[option]}</strong> {id.home.modeHelp[option]}</span>
+              </label>
+            ))}
+          </fieldset>
           <button
             className="button button--primary"
             type="button"

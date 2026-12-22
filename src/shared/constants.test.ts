@@ -5,8 +5,13 @@ import {
   COMBO_POINTS,
   DEFAULT_RULES,
   DEFAULT_PORT,
+  EASY_RULES,
   EXPLOSION_PENALTY,
   FINISHER_POINTS,
+  HARD_RULES,
+  JOKER_FINISHER_POINTS,
+  JOKER_PENALTY,
+  rulesForMode,
   HAND_LIMIT,
   LOBBY_DISCONNECT_MS,
   MAX_PLAYERS,
@@ -32,7 +37,20 @@ describe('M0 constants scaffold', () => {
       unmatchedPoints: UNMATCHED_POINTS,
       trapPoints: TRAP_POINTS,
       explosionPenalty: EXPLOSION_PENALTY,
+      jokers: false,
+      discardPickupLimit: null,
+      jokerPenalty: JOKER_PENALTY,
+      jokerFinisherPoints: JOKER_FINISHER_POINTS,
+      udaraRule: false,
+      explosionAccumulates: false,
     });
+  });
+
+  it('keeps easy as the default rules and turns on the hard-mode rules only for hard', () => {
+    expect(EASY_RULES).toEqual(DEFAULT_RULES);
+    expect(rulesForMode('easy')).toEqual(DEFAULT_RULES);
+    expect(rulesForMode('hard')).toEqual(HARD_RULES);
+    expect(HARD_RULES).toMatchObject({ jokers: true, discardPickupLimit: { 3: 9, 4: 7 }, udaraRule: true });
   });
 
   it('defines the complete server and identity constants', () => {

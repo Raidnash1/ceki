@@ -6,7 +6,7 @@ import type {
   GameState,
   MatchState,
 } from '../shared/types.js';
-import { isCardId, type CardId } from './cards.js';
+import { isCardId, isJokerCard, jokerLiteral, type CardId } from './cards.js';
 import { findCekiCards } from './ceki.js';
 import { isSeriActive, classifyCombo } from './combos.js';
 import { findJagoPairs, validateDiscardTarget } from './jago.js';
@@ -89,6 +89,7 @@ function validatePlayerAction(state: GameState, seat: number, action: PlayerActi
       target: action.target,
       turnNumber: match.turn.number,
       playerCount: state.seats.length,
+      pickupLimit: match.pickupLimit,
     });
     return result.ok ? null : result.code;
   }
@@ -193,39 +194,12 @@ function getHandLimit(state: GameState, rules: Readonly<Rules>): number {
   return rules.handLimit[playerCountFor(state)];
 }
 
-function hasDiscardTarget(match: MatchState, seat: number, state: GameState): boolean {
-  const hand = match.hands[seat] ?? [];
-  return match.discard.some((target) => validateDiscardTarget({
-    initialHand: hand,
-    finalTable: match.table[seat] ?? [],
-    discard: match.discard,
-    target,
-    turnNumber: match.turn.number,
-    playerCount: state.seats.length,
-  }).ok);
-}
-
-function endDeckEmpty(state: GameState, match: MatchState, rules: Readonly<Rules>): GameState {
-  const ended: MatchState = {
-    ...match,
-    status: 'ended',
-    endReason: 'deck_empty',
-    endSeat: match.turn.seat,
-    finisher: null,
-    pendingTrap: null,
-  };
-  return finishMatch({ ...state, currentMatch: ended }, ended, rules);
-}
-
-function nextTurn(state: GameState, match: MatchState, rules: Readonly<Rules>): GameState {
+function nextTurn(state: GameState, match: MatchState): GameState {
   const nextSeat = (match.turn.seat + 1) % state.seats.length;
   const nextMatch: MatchState = {
     ...match,
     turn: { number: match.turn.number + 1, seat: nextSeat, phase: 'draw', take: null },
   };
-  if (nextMatch.deck.length === 0 && !hasDiscardTarget(nextMatch, nextSeat, state)) {
-    return endDeckEmpty(state, nextMatch, rules);
-  }
   return { ...state, currentMatch: nextMatch };
 }
 
@@ -239,13 +213,19 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
     [seat]: (match.hands[seat] ?? []).filter((card) => card !== event.card),
   };
   const tables = { ...match.table, [seat]: newTable };
+  // Joker yang dibuang menjadi 8 biasa di Buangan dan kena penalti. Membuang joker tidak pernah menang Ceki.
+  const discarded: CardId = isJokerCard(event.card) ? jokerLiteral(event.card) : event.card;
+  const joker = discarded !== event.card;
   const base: MatchState = {
     ...match,
-    discard: [...match.discard, event.card],
+    discard: [...match.discard, discarded],
     hands,
     table: tables,
     pending: null,
     pendingTrap: null,
+    jokerDiscards: joker
+      ? { ...match.jokerDiscards, [seat]: (match.jokerDiscards[seat] ?? 0) + 1 }
+      : match.jokerDiscards,
   };
   if (hands[seat]!.length > getHandLimit(state, rules)) {
     const ended: MatchState = {
@@ -258,9 +238,9 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
     return finishMatch({ ...state, currentMatch: ended }, ended, rules);
   }
 
-  const updated = recalculateCeki(base, state.seats);
+  const updated = recalculateCeki(base, state.seats, rules);
   const seriActive = isSeriActive(newTable);
-  if (findPartition(hands[seat]!, seriActive) !== null) {
+  if (!joker && findPartition(hands[seat]!, seriActive) !== null) {
     const ended: MatchState = {
       ...updated,
       status: 'ended',
@@ -271,15 +251,28 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
     return finishMatch({ ...state, currentMatch: ended }, ended, rules);
   }
 
+  // Deck habis: match berakhir setelah pemain yang mengambil kartu Deck terakhir membuang kartu.
+  if (updated.deck.length === 0) {
+    const ended: MatchState = {
+      ...updated,
+      status: 'ended',
+      endReason: 'deck_empty',
+      endSeat: seat,
+      finisher: null,
+      pendingTrap: null,
+    };
+    return finishMatch({ ...state, currentMatch: ended }, ended, rules);
+  }
+
   const nextSeat = (seat + 1) % state.seats.length;
   const allTable = tableCards(updated);
   const nextHand = updated.hands[nextSeat] ?? [];
   const nextCekiCards = findCekiCards(nextHand, updated.table[nextSeat] ?? [], allTable);
-  const pendingTrap = nextCekiCards.includes(event.card)
-    ? { makerSeat: seat, card: event.card, cekiSeat: nextSeat }
+  const pendingTrap = nextCekiCards.includes(discarded)
+    ? { makerSeat: seat, card: discarded, cekiSeat: nextSeat }
     : null;
   const withTrap: MatchState = { ...updated, pendingTrap };
-  return nextTurn(state, withTrap, rules);
+  return nextTurn(state, withTrap);
 }
 
 type PlayerGameEvent = Extract<GameEvent, { type: 'drew_from_deck' | 'drew_from_discard' | 'table_set' | 'discarded' | 'closed' }>;
@@ -303,7 +296,7 @@ function closeByFinisher(
     pending: null,
     pendingTrap: null,
   };
-  const updated = recalculateCeki(base, state.seats);
+  const updated = recalculateCeki(base, state.seats, rules);
   const ended: MatchState = {
     ...updated,
     status: 'ended',
@@ -379,10 +372,10 @@ function applyPlayerEvent(
   }
 }
 
-function advanceSkippedTurn(state: GameState, rules: Readonly<Rules>): EngineResult<GameState> {
+function advanceSkippedTurn(state: GameState): EngineResult<GameState> {
   const match = state.currentMatch!;
   const skipped: MatchState = { ...match, pendingTrap: null };
-  return { ok: true, value: nextTurn(state, skipped, rules) };
+  return { ok: true, value: nextTurn(state, skipped) };
 }
 
 export function applyGameEvent(
@@ -422,7 +415,7 @@ export function applyGameEvent(
     }
     if (match.turn.phase !== 'draw') return { ok: false, error: 'skip_wrong_phase' };
     if (event.seat !== match.turn.seat) return { ok: false, error: 'not_your_turn' };
-    return advanceSkippedTurn(state, rules);
+    return advanceSkippedTurn(state);
   }
 
   switch (event.type) {
@@ -455,6 +448,7 @@ export function canDiscardTarget(
     target,
     turnNumber: match.turn.number,
     playerCount: state.seats.length,
+    pickupLimit: match.pickupLimit,
   });
   return result.ok ? { ok: true, value: result.cards } : { ok: false, error: result.code };
 }

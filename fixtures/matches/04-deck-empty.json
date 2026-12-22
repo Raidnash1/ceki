@@ -8,5 +8,5 @@
   "deckRemainder": "canonical",
   "actions": { "repeatUntilDeckEmpty": { "draw": "draw_deck", "discard": "just_drawn" } },
   "drawCount": 25,
-  "expected": { "endReason": "deck_empty", "endSeat": 1, "finisher": null }
+  "expected": { "endReason": "deck_empty", "endSeat": 0, "finisher": null }
 }

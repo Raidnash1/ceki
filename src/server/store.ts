@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ROOM_FILE_SCHEMA_VERSION } from '../shared/constants.js';
+import { DEFAULT_RULES, ROOM_FILE_SCHEMA_VERSION, rulesForMode, type GameMode, type Rules } from '../shared/constants.js';
 import type { GameRecord, GameState } from '../shared/types.js';
 import { buildDeck, type CardId } from '../engine/cards.js';
 import { reduceGame } from '../engine/reducer.js';
@@ -13,6 +13,7 @@ export interface StoredRoom {
   roomCode: string;
   hostKeyHash: string;
   createdAt: string;
+  mode: GameMode;
   game: GameRecord | null;
 }
 
@@ -32,7 +33,7 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
-function hasValidCardLocations(state: GameState): boolean {
+function hasValidCardLocations(state: GameState, jokers: boolean): boolean {
   const match = state.currentMatch;
   if (match === null) return false;
   const cards: CardId[] = [
@@ -43,14 +44,15 @@ function hasValidCardLocations(state: GameState): boolean {
     ...(match.pending?.groups.flat() ?? []),
   ];
   const unique = new Set(cards);
-  return cards.length === buildDeck().length && unique.size === cards.length &&
-    buildDeck().every((card) => unique.has(card));
+  const canonical = buildDeck(jokers);
+  return cards.length === canonical.length && unique.size === cards.length &&
+    canonical.every((card) => unique.has(card));
 }
 
 // Returns the state a stored record replays to, or null when the record is invalid.
-export function replayGameRecord(record: GameRecord): GameState | null {
-  const reduced = reduceGame(record);
-  if (!reduced.ok || !hasValidCardLocations(reduced.value)) return null;
+export function replayGameRecord(record: GameRecord, rules: Readonly<Rules> = DEFAULT_RULES): GameState | null {
+  const reduced = reduceGame(record, rules);
+  if (!reduced.ok || !hasValidCardLocations(reduced.value, rules.jokers)) return null;
   return reduced.value;
 }
 
@@ -60,6 +62,9 @@ function parseStoredRoom(value: unknown, fileCode: string): StoredRoom | null {
   if (value.roomCode !== fileCode) return null;
   if (typeof value.hostKeyHash !== 'string' || !/^[0-9a-f]{64}$/.test(value.hostKeyHash)) return null;
   if (typeof value.createdAt !== 'string') return null;
+  // Room dari sebelum mode ada dianggap mode mudah.
+  const mode = value.mode ?? 'easy';
+  if (mode !== 'easy' && mode !== 'hard') return null;
   let game: GameRecord | null = null;
   if (value.game !== null) {
     const parsed = parseGameRecord(value.game);
@@ -71,6 +76,7 @@ function parseStoredRoom(value: unknown, fileCode: string): StoredRoom | null {
     roomCode: fileCode,
     hostKeyHash: value.hostKeyHash,
     createdAt: value.createdAt,
+    mode,
     game,
   };
 }
@@ -110,7 +116,7 @@ export class RoomStore {
         this.warn(`Invalid room file moved to ${corruptPath}.`);
         continue;
       }
-      const state = room.game === null ? null : replayGameRecord(room.game);
+      const state = room.game === null ? null : replayGameRecord(room.game, rulesForMode(room.mode));
       if (room.game !== null && state === null) {
         const corruptPath = await this.quarantine(path, match[1]!);
         this.warn(`Room game does not replay; moved to ${corruptPath}.`);
