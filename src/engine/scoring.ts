@@ -1,7 +1,7 @@
 import { DEFAULT_RULES, type PointValues, type Rules } from '../shared/constants.js';
 import type { GamePlayer, MatchScore, MatchState, SeatState } from '../shared/types.js';
 import { getCardDetails, isJokerCard, type CardId, type CardRank } from './cards.js';
-import { isSeriActive } from './combos.js';
+import { isSeriActive, jokerResolutions } from './combos.js';
 import { groupHand } from './grouping.js';
 
 const FACE_RANKS = new Set<CardRank>(['J', 'Q', 'K']);
@@ -13,8 +13,20 @@ function cardPoints(card: CardId, values: PointValues): number {
   return values.number;
 }
 
+function literalPoints(cards: readonly CardId[], values: PointValues): number {
+  return cards.reduce((sum, card) => sum + cardPoints(card, values), 0);
+}
+
+// Joker di meja dihitung dari kartu penggantinya yang poinnya paling tinggi (lihat PRD mode sulit).
+function groupPoints(group: readonly CardId[], values: PointValues): number {
+  if (!group.some(isJokerCard)) return literalPoints(group, values);
+  const resolutions = jokerResolutions(group);
+  if (resolutions.length === 0) return literalPoints(group, values);
+  return Math.max(...resolutions.map((resolved) => literalPoints(resolved, values)));
+}
+
 function tablePoints(groups: readonly (readonly CardId[])[], values: PointValues): number {
-  return groups.flat().reduce((sum, card) => sum + cardPoints(card, values), 0);
+  return groups.reduce((sum, group) => sum + groupPoints(group, values), 0);
 }
 
 export function scoreMatch(

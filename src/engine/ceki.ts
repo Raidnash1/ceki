@@ -91,12 +91,13 @@ export function findCekiCards(
   ownTable: readonly (readonly CardId[])[],
   allTableCards: readonly CardId[],
   jokers = false,
+  jokerRank: CardRank = '8',
 ): CardId[] {
   if (hand.length === 0) return [];
 
   const unavailable = new Set<CardId>([...hand, ...allTableCards]);
   const seriActive = isSeriActive(ownTable);
-  const deck = buildDeck(jokers);
+  const deck = buildDeck(jokers, jokerRank);
   const candidates = deck.filter((card) => !unavailable.has(card));
   const candidateSet = new Set(candidates);
   const partitionable = partitionableSubsets(hand, seriActive);

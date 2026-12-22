@@ -109,6 +109,25 @@ function hardMatch(hand: CardId[], deck: CardId[]): { state: ReturnType<typeof s
   return { state, match: state.currentMatch! };
 }
 
+describe('joker di meja dihitung dari kartu penggantinya', () => {
+  it('J1 Kh Qh di meja bernilai 6 (joker sebagai J), bukan 5', () => {
+    const state = startTestGame(3, buildDeck(true), HARD_RULES);
+    const match: MatchState = {
+      ...state.currentMatch!,
+      status: 'ended',
+      endReason: 'ceki',
+      endSeat: 0,
+      finisher: '9c' as CardId,
+      turn: { ...state.currentMatch!.turn, take: null },
+      table: { 0: [cards('J1', 'Kh', 'Qh')], 1: [], 2: [] },
+      hands: { 0: [], 1: [], 2: [] },
+      traps: [],
+    };
+    const [score] = scoreMatch(match, state.seats, HARD_RULES);
+    expect(score!.combo).toBe(6);
+  });
+});
+
 describe('joker dibuang dan finisher udara', () => {
   it('membuang joker kena penalti, masuk Buangan sebagai 8, dan permainan lanjut', () => {
     const hand = cards('J1', '2s', '3s', '4s', '5h', '6h', '7h', 'Jh', 'Qh');

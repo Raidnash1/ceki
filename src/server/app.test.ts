@@ -541,7 +541,7 @@ describe('mode permainan room', () => {
 
   it('room sulit memakai deck dengan joker dan batas Buangan, dan tetap bisa dimuat ulang', async () => {
     const dataDir = await makeDirectory();
-    const app = await makeAppAt(dataDir, { deckFactory: (jokers) => buildDeck(jokers) });
+    const app = await makeAppAt(dataDir, { deckFactory: (jokers, jokerRank) => buildDeck(jokers, jokerRank) });
     const created = await app.inject({ method: 'POST', url: '/api/rooms', payload: { mode: 'hard' }, headers: { cookie: cookie(CREATOR_SESSION) } });
     expect(created.statusCode).toBe(200);
     await claimHost(app);

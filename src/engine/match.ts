@@ -6,7 +6,7 @@ import type {
   GameState,
   MatchState,
 } from '../shared/types.js';
-import { isCardId, isJokerCard, type CardId } from './cards.js';
+import { isCardId, isJokerCard, jokerRankOf, type CardId } from './cards.js';
 import { findCekiCards } from './ceki.js';
 import { isSeriActive, classifyCombo } from './combos.js';
 import { findJagoPairs, validateDiscardTarget } from './jago.js';
@@ -267,7 +267,7 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
   const nextSeat = (seat + 1) % state.seats.length;
   const allTable = tableCards(updated);
   const nextHand = updated.hands[nextSeat] ?? [];
-  const nextCekiCards = findCekiCards(nextHand, updated.table[nextSeat] ?? [], allTable);
+  const nextCekiCards = findCekiCards(nextHand, updated.table[nextSeat] ?? [], allTable, rules.jokers, jokerRankOf(updated.jokerLiterals));
   const pendingTrap = nextCekiCards.includes(discarded)
     ? { makerSeat: seat, card: discarded, cekiSeat: nextSeat }
     : null;

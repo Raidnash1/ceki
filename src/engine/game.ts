@@ -9,7 +9,7 @@ import type {
   MatchResult,
   SeatState,
 } from '../shared/types.js';
-import { buildDeck, DEFAULT_JOKER_LITERALS, isCardId, type CardId } from './cards.js';
+import { acceptableDecks, DEFAULT_JOKER_LITERALS, isCardId, jokerRankOf, type CardId, type CardRank } from './cards.js';
 import { findCekiCards } from './ceki.js';
 import { scoreMatch } from './scoring.js';
 
@@ -103,12 +103,11 @@ export function nextStarterSeat(state: GameState): number {
   return rankedSeats(state)[0] ?? 0;
 }
 
-function validFullDeck(deck: readonly string[], jokers: boolean): boolean {
-  const canonical = buildDeck(jokers);
-  return deck.length === canonical.length &&
+function validFullDeck(deck: readonly string[], jokers: boolean, jokerRank: CardRank): boolean {
+  return acceptableDecks(jokers, jokerRank).some((canonical) => deck.length === canonical.length &&
     new Set(deck).size === canonical.length &&
     deck.every(isCardId) &&
-    canonical.every((card) => deck.includes(card));
+    canonical.every((card) => deck.includes(card)));
 }
 
 function createMatch(
@@ -117,7 +116,8 @@ function createMatch(
   rules: Readonly<Rules>,
 ): EngineResult<MatchState> {
   if (state.status !== 'active') return { ok: false, error: 'game_not_active' };
-  if (!validFullDeck(event.deck, rules.jokers)) return { ok: false, error: 'invalid_deck' };
+  const jokerLiterals = rules.jokers && event.jokerLiterals !== undefined ? event.jokerLiterals : DEFAULT_JOKER_LITERALS;
+  if (!validFullDeck(event.deck, rules.jokers, jokerRankOf(jokerLiterals))) return { ok: false, error: 'invalid_deck' };
 
   const expectedIndex = state.currentMatch === null ? 1 : state.currentMatch.matchIndex + 1;
   const expectedStarter = state.currentMatch === null ? 0 : nextStarterSeat(state);
@@ -155,7 +155,7 @@ function createMatch(
     pendingTrap: null,
     pickupLimit: rules.discardPickupLimit?.[playerCount] ?? null,
     jokerDiscards: Object.fromEntries(state.seats.map(({ seat }) => [seat, 0])),
-    jokerLiterals: rules.jokers && event.jokerLiterals !== undefined ? event.jokerLiterals : DEFAULT_JOKER_LITERALS,
+    jokerLiterals,
   };
   return { ok: true, value: recalculateCeki(match, state.seats, rules) };
 }
@@ -168,7 +168,7 @@ export function recalculateCeki(
   const allTableCards = seats.flatMap(({ seat }) => (match.table[seat] ?? []).flat());
   const ceki: Record<number, boolean> = {};
   for (const { seat } of seats) {
-    ceki[seat] = findCekiCards(match.hands[seat] ?? [], match.table[seat] ?? [], allTableCards, rules.jokers).length > 0;
+    ceki[seat] = findCekiCards(match.hands[seat] ?? [], match.table[seat] ?? [], allTableCards, rules.jokers, jokerRankOf(match.jokerLiterals)).length > 0;
   }
   return { ...match, ceki };
 }
@@ -192,7 +192,7 @@ export function recalculateActiveCeki(
   ).flat());
   // Tinggal satu kartu dan sisanya sudah diturunkan: pemain sudah bisa Tutup, jadi berstatus Ceki.
   const readyToClose = hand.length === 1 && match.pending?.seat === seat;
-  const isCeki = readyToClose || findCekiCards(hand, working, allTableCards, rules.jokers).length > 0;
+  const isCeki = readyToClose || findCekiCards(hand, working, allTableCards, rules.jokers, jokerRankOf(match.jokerLiterals)).length > 0;
   return { ...match, ceki: { ...match.ceki, [seat]: isCeki } };
 }
 
