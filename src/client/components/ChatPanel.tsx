@@ -14,7 +14,7 @@ function errorText(error: unknown): string {
 }
 
 // Reaksi tampil selama REACTION_TTL_MS sejak diterima di browser ini (tidak bergantung pada jam server).
-export function ChatPanel({ social }: ChatPanelProps) {
+export function ChatPanel({ social, onClose }: ChatPanelProps & { onClose?: () => void }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +73,9 @@ export function ChatPanel({ social }: ChatPanelProps) {
             <p className="section-kicker">{id.chat.eyebrow}</p>
             <h2 id="chat-title">{id.chat.title}</h2>
           </div>
+          {onClose !== undefined && (
+            <button className="chat-close" type="button" aria-label={id.chat.closeLabel} onClick={onClose}>✕</button>
+          )}
         </header>
         <ol className="chat-log" ref={logRef} aria-live="polite" aria-label={id.chat.title}>
           {social.chat.length === 0 && <li className="chat-empty">{id.chat.empty}</li>}
