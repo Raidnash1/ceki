@@ -65,6 +65,7 @@ function endedMatch(endReason: MatchState['endReason'], endSeat: number, hand: C
     pendingTrap: null,
     pickupLimit: null,
     jokerDiscards: {},
+    jokerLiterals: { J1: '8s', J2: '8h', J3: '8d', J4: '8c' },
   };
 }
 

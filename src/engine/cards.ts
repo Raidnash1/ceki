@@ -3,12 +3,44 @@ export const CARD_SUITS = ['s', 'h', 'd', 'c'] as const;
 
 export type CardRank = (typeof CARD_RANKS)[number];
 export type CardSuit = (typeof CARD_SUITS)[number];
-// Joker hanya ada di mode sulit: keempat 8 menjadi joker. Setelah dibuang, joker menjadi 8 biasa.
+// Joker hanya ada di mode sulit: keempat 8 menjadi joker. Tiap match, joker mewakili kartu acak (lihat JokerLiterals).
 export const JOKER_IDS = ['J1', 'J2', 'J3', 'J4'] as const;
 export type JokerId = (typeof JOKER_IDS)[number];
-const JOKER_LITERAL: Readonly<Record<JokerId, `8${CardSuit}`>> = { J1: '8s', J2: '8h', J3: '8d', J4: '8c' };
 
 export type CardId = `${CardRank}${CardSuit}` | JokerId;
+
+// Kartu biasa yang diwakili tiap joker pada satu match.
+export type JokerLiterals = Readonly<Record<JokerId, CardId>>;
+
+// Kartu 8 yang digantikan joker di deck. Dipakai untuk match yang tidak punya pemetaan acak (riwayat lama).
+export const DEFAULT_JOKER_LITERALS: JokerLiterals = { J1: '8s', J2: '8h', J3: '8d', J4: '8c' };
+
+const ALL_CARDS: readonly CardId[] = CARD_SUITS.flatMap((suit) => CARD_RANKS.map((rank) => `${rank}${suit}` as CardId));
+
+// Empat kartu berbeda dari 52 kartu biasa, satu per joker. randomIndex(size) harus mengembalikan 0..size-1.
+export function randomJokerLiterals(randomIndex: (size: number) => number): JokerLiterals {
+  const pool = [...ALL_CARDS];
+  const picked = {} as Record<JokerId, CardId>;
+  for (const joker of JOKER_IDS) {
+    const [card] = pool.splice(randomIndex(pool.length), 1);
+    picked[joker] = card!;
+  }
+  return picked;
+}
+
+export function isValidJokerLiterals(value: unknown): value is JokerLiterals {
+  if (typeof value !== 'object' || value === null) return false;
+  const record = value as Record<string, unknown>;
+  if (Object.keys(record).length !== JOKER_IDS.length) return false;
+  const seen = new Set<string>();
+  for (const joker of JOKER_IDS) {
+    const card = record[joker];
+    if (typeof card !== 'string' || isJokerCard(card) || getCardDetails(card) === null) return false;
+    if (seen.has(card)) return false;
+    seen.add(card);
+  }
+  return true;
+}
 
 export interface CardDetails {
   rank: CardRank;
@@ -50,11 +82,6 @@ export function isJokerCard(card: string): card is JokerId {
   return (JOKER_IDS as readonly string[]).includes(card);
 }
 
-// Kartu biasa yang digantikan joker ketika joker dibuang.
-export function jokerLiteral(card: JokerId): CardId {
-  return JOKER_LITERAL[card];
-}
-
 export function buildDeck(withJokers = false): CardId[] {
   return CARD_SUITS.flatMap((suit) => CARD_RANKS.map((rank) => {
     if (withJokers && rank === '8') return jokerPlaceholder(suit);
@@ -63,7 +90,7 @@ export function buildDeck(withJokers = false): CardId[] {
 }
 
 function jokerPlaceholder(suit: CardSuit): CardId {
-  return (Object.keys(JOKER_LITERAL) as JokerId[]).find((joker) => JOKER_LITERAL[joker] === `8${suit}`)!;
+  return (Object.keys(DEFAULT_JOKER_LITERALS) as JokerId[]).find((joker) => DEFAULT_JOKER_LITERALS[joker] === `8${suit}`)!;
 }
 
 export function formatCard(card: CardId): string {

@@ -475,15 +475,15 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 
 **Aturan.** Pembuat room memilih mode saat membuat room, `Mudah` atau `Sulit`. Mode berlaku untuk seluruh permainan di room itu. Mudah memakai aturan 6.1 sampai 6.13. Sulit menambah aturan berikut:
 
-1. Empat 8 (8♠ 8♥ 8♦ 8♣) menjadi joker. Joker menggantikan kartu apa pun di combo. Poin combo dihitung dari kartu pengganti yang poinnya paling tinggi.
+1. Empat 8 (8♠ 8♥ 8♦ 8♣) di deck menjadi joker (J1–J4). Tiap match, joker mewakili empat kartu acak yang berbeda dari 52 kartu biasa (bisa 2, J, Q, 9, dan lainnya), diacak di awal match dan ditampilkan kepada pemain. Joker menggantikan kartu apa pun di combo. Poin combo dihitung dari kartu pengganti yang poinnya paling tinggi.
 2. Ambil dari Buangan hanya kartu paling atas: maksimal 7 kartu (4 pemain) atau 9 kartu (3 pemain). Target yang lebih dalam ditolak `too_deep`.
 3. Joker yang masih di Hand saat match berakhir kena -25 per joker. Berlaku di semua akhir match kecuali Explosion.
-4. Membuang joker kena -25 dan permainan lanjut. Joker yang dibuang menjadi 8 biasa di Buangan. Membuang joker tidak pernah menang Ceki.
+4. Membuang joker kena -25 dan permainan lanjut. Joker yang dibuang menjadi kartu yang diwakilinya pada match itu di Buangan. Membuang joker tidak pernah menang Ceki.
 5. Joker sebagai Finisher bernilai 25.
-6. Joker tidak bisa diambil dari Buangan. Setelah dibuang, joker menjadi 8 biasa untuk semua aturan.
+6. Joker tidak bisa diambil dari Buangan. Setelah dibuang, joker menjadi kartu yang diwakilinya pada match itu untuk semua aturan.
 7. Finisher udara: Ceki yang ditutup pada giliran ketika pemain mengambil kartu dari Deck (bukan dari Buangan). Hanya Finisher yang mendapat poin. Pemain lain bernilai 0, dan Trap tidak berlaku (bernilai 0 untuk semua).
 
-**Benar.** Di mode Sulit, `J1 7♠ 9♠` membentuk Seri (J1 sebagai 8♠). Ambil dari Buangan dengan Target di urutan ke-7 dari atas (4 pemain) diterima. Tutup dengan Joker sebagai Finisher mendapat 25 poin.
+**Benar.** Di mode Sulit, `J1 7♠ 9♠` membentuk Seri (J1 sebagai 8♠, dengan asumsi J1 mewakili 8♠ di match itu). Ambil dari Buangan dengan Target di urutan ke-7 dari atas (4 pemain) diterima. Tutup dengan Joker sebagai Finisher mendapat 25 poin.
 
 **Salah.** Joker tanpa kartu pengganti yang sah (`J1 2♥ A♣`) tidak membentuk combo. Ambil dari Buangan di luar batas kartu teratas. Membuang joker sebagai penutup Ceki.
 

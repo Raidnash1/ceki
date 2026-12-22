@@ -2924,3 +2924,58 @@ body {
     padding-bottom: 0.15rem;
   }
 }
+
+/* Gestur kartu di tangan: kartu yang sedang dipindah, tombol Turunkan, dan petunjuk. */
+.game-hand-card--moving {
+  transform: translateY(-0.6rem) scale(1.06);
+  box-shadow: 0 0 0 4px #ffc52e, 0 0.5rem 0 var(--color-line);
+}
+
+.game-hand-laydown {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+}
+
+.game-hand-gesture {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+/* Deck yang bisa diketuk untuk mengambil kartu. */
+button.game-deck-back {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.game-deck-back--active {
+  box-shadow: 0 0 0 4px #ffc52e, 0 0.3rem 0 var(--color-line);
+}
+
+/* Pemberitahuan joker di awal match mode sulit. */
+.joker-notice-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgb(10 25 55 / 55%);
+}
+
+.joker-notice {
+  width: min(92vw, 26rem);
+  display: grid;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.joker-notice-cards {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

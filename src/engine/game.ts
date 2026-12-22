@@ -9,7 +9,7 @@ import type {
   MatchResult,
   SeatState,
 } from '../shared/types.js';
-import { buildDeck, isCardId, type CardId } from './cards.js';
+import { buildDeck, DEFAULT_JOKER_LITERALS, isCardId, type CardId } from './cards.js';
 import { findCekiCards } from './ceki.js';
 import { scoreMatch } from './scoring.js';
 
@@ -155,6 +155,7 @@ function createMatch(
     pendingTrap: null,
     pickupLimit: rules.discardPickupLimit?.[playerCount] ?? null,
     jokerDiscards: Object.fromEntries(state.seats.map(({ seat }) => [seat, 0])),
+    jokerLiterals: rules.jokers && event.jokerLiterals !== undefined ? event.jokerLiterals : DEFAULT_JOKER_LITERALS,
   };
   return { ok: true, value: recalculateCeki(match, state.seats, rules) };
 }

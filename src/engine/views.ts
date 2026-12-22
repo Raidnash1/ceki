@@ -97,6 +97,7 @@ export function buildView(input: GameViewInput | LobbyViewInput): GameView | Lob
       finisher: match.finisher,
       deckCount: match.deck.length,
       discard: [...match.discard],
+      jokerLiterals: match.jokerLiterals,
       turn: {
         number: match.turn.number,
         seat: match.turn.seat,

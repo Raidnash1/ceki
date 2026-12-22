@@ -2,7 +2,7 @@ import { DEFAULT_RULES, type PlayerCount, type Rules } from '../shared/constants
 import type { GamePlayer, GameState } from '../shared/types.js';
 import { applyGameEvent, createPlayerEvent, type PlayerAction } from './match.js';
 import { createInitialGameState } from './game.js';
-import { buildDeck, parseCard, type CardId } from './cards.js';
+import { buildDeck, parseCard, type CardId, type JokerLiterals } from './cards.js';
 
 export const TEST_TIME = '2026-11-30T00:00:00.000Z';
 
@@ -34,13 +34,19 @@ export function testPlayers(count: PlayerCount): GamePlayer[] {
   }));
 }
 
-export function startTestGame(count: PlayerCount, deck: readonly CardId[], rules: Readonly<Rules> = DEFAULT_RULES): GameState {
+export function startTestGame(
+  count: PlayerCount,
+  deck: readonly CardId[],
+  rules: Readonly<Rules> = DEFAULT_RULES,
+  jokerLiterals?: JokerLiterals,
+): GameState {
   const initial = createPlayerState(testPlayers(count), rules);
   const started = applyGameEvent(initial, {
     type: 'match_started',
     matchIndex: 1,
     starterSeat: 0,
     deck: [...deck],
+    ...(jokerLiterals ? { jokerLiterals } : {}),
     at: TEST_TIME,
   }, rules);
   if (!started.ok) throw new Error(`Could not start test match: ${started.error}`);
