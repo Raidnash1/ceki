@@ -2979,3 +2979,43 @@ button.game-deck-back {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Kartu yang dipilih di tangan: naik, berwarna kuning tebal, dan diberi tanda ✓. */
+.game-hand-card {
+  position: relative;
+}
+
+.game-hand-card[aria-pressed="true"] {
+  transform: translateY(-0.9rem);
+}
+
+.game-hand-card[aria-pressed="true"] .playing-card-face {
+  border-color: #d97706;
+  background: #fff3b0;
+  box-shadow: 0 0 0 4px #ffc52e, 0 0.5rem 0 #1d2b4f;
+}
+
+.game-hand-card[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: -0.55rem;
+  right: -0.4rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 2px solid #1d2b4f;
+  border-radius: 50%;
+  background: #22c55e;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-hand-card[aria-pressed="true"] {
+    transform: none;
+  }
+}
