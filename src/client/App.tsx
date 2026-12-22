@@ -125,17 +125,17 @@ function Room({ roomCode }: { roomCode: string }) {
 
 type RoomConnection = ReturnType<typeof useServerView>['connection'];
 
-// Layar room. Di HP, bagian Meja dan Chat dipisah dengan navigasi bawah; di layar lebar keduanya tampil bersamaan.
+// Layar room. Di HP, chat dibuka dari gelembung mengambang di atas meja tanpa berpindah layar; di layar lebar chat selalu tampil di samping.
 function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCode: string; connection: RoomConnection }) {
-  const [mobileTab, setMobileTab] = useState<'table' | 'chat'>('table');
+  const [chatOpen, setChatOpen] = useState(false);
   const chatCount = view.social.chat.length;
   const [seenCount, setSeenCount] = useState<number | null>(null);
 
   useEffect(() => {
-    if (mobileTab === 'chat' || seenCount === null) setSeenCount(chatCount);
-  }, [mobileTab, chatCount, seenCount]);
+    if (chatOpen || seenCount === null) setSeenCount(chatCount);
+  }, [chatOpen, chatCount, seenCount]);
 
-  const unread = mobileTab === 'table' && seenCount !== null ? Math.max(0, chatCount - seenCount) : 0;
+  const unread = !chatOpen && seenCount !== null ? Math.max(0, chatCount - seenCount) : 0;
   const inGame = view.phase === 'in_game';
   return (
     <Shell connection={connection} inGame={inGame}>
@@ -144,7 +144,7 @@ function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCod
           {id.connection.reconnecting}
         </div>
       )}
-      <div className={`room-pane room-pane--table${mobileTab === 'chat' ? ' room-pane--away' : ''}`}>
+      <div className="room-pane room-pane--table">
         <RoomBar roomCode={roomCode} isHost={view.viewer.isHost} mode={view.mode} />
         {view.phase === 'lobby' ? (
           <>
@@ -177,28 +177,20 @@ function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCod
           </>
         )}
       </div>
-      <div className={`room-pane room-pane--chat${mobileTab === 'table' ? ' room-pane--away' : ''}`}>
-        <ChatPanel social={view.social} />
+      <div id="room-chat" className={`room-pane room-pane--chat${chatOpen ? ' chat-sheet--open' : ''}`}>
+        <ChatPanel social={view.social} onClose={() => setChatOpen(false)} />
       </div>
-      <nav className="mobile-tabs" aria-label={id.chat.tabsLabel}>
-        <button
-          className="mobile-tab"
-          type="button"
-          aria-pressed={mobileTab === 'table'}
-          onClick={() => setMobileTab('table')}
-        >
-          {id.chat.tabTable}
-        </button>
-        <button
-          className="mobile-tab"
-          type="button"
-          aria-pressed={mobileTab === 'chat'}
-          onClick={() => setMobileTab('chat')}
-        >
-          {id.chat.tabChat}
-          {unread > 0 && <span className="mobile-tab-badge" aria-label={`${unread} pesan baru`}>{unread}</span>}
-        </button>
-      </nav>
+      <button
+        className="chat-bubble"
+        type="button"
+        aria-label={id.chat.bubbleLabel}
+        aria-expanded={chatOpen}
+        aria-controls="room-chat"
+        onClick={() => setChatOpen((open) => !open)}
+      >
+        <span aria-hidden="true">💬</span>
+        {unread > 0 && <span className="chat-bubble-badge" aria-label={id.chat.newMessages(unread)}>{unread}</span>}
+      </button>
     </Shell>
   );
 }

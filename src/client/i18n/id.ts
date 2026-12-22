@@ -266,9 +266,9 @@ export const id = {
     soundHelp: 'Suara terdengar di semua pemain di room.',
     help: 'Satu pesan atau reaksi tiap detik.',
     audience: 'Penonton',
-    tabsLabel: 'Bagian room',
-    tabTable: 'Meja',
-    tabChat: 'Chat',
+    bubbleLabel: 'Buka chat',
+    closeLabel: 'Tutup chat',
+    newMessages: (count: number): string => `${count} pesan baru`,
   },
   errors,
 } as const;
