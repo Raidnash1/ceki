@@ -233,7 +233,7 @@ export function GameTable({ view }: GameTableProps) {
   const phaseText = match.turn.phase === 'draw' ? id.game.drawPhase : id.game.arrangePhase;
 
   return (
-    <div className="game-board">
+    <>
       <header className="game-heading">
         <div>
           <p className="game-heading-kicker">{id.game.matchNumber(match.matchIndex)}</p>
@@ -261,14 +261,15 @@ export function GameTable({ view }: GameTableProps) {
           />
         ))}
       </section>
-
-      <div className="game-piles">
+      <div className="game-board">
+        <div className="game-piles">
         <DiscardPanel
           cards={match.discard}
           selectedCard={discardTarget}
           onSelectCard={setDiscardTarget}
         />
         <DeckPanel count={match.deckCount} />
+        </div>
       </div>
 
       <div className="game-bottom">
@@ -299,6 +300,6 @@ export function GameTable({ view }: GameTableProps) {
         </div>
       </div>
       <GameControls view={view} />
-    </div>
+    </>
   );
 }
