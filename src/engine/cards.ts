@@ -15,16 +15,14 @@ export type JokerLiterals = Readonly<Record<JokerId, CardId>>;
 // Kartu 8 yang digantikan joker di deck. Dipakai untuk match yang tidak punya pemetaan acak (riwayat lama).
 export const DEFAULT_JOKER_LITERALS: JokerLiterals = { J1: '8s', J2: '8h', J3: '8d', J4: '8c' };
 
-const ALL_CARDS: readonly CardId[] = CARD_SUITS.flatMap((suit) => CARD_RANKS.map((rank) => `${rank}${suit}` as CardId));
-
-// Empat kartu berbeda dari 52 kartu biasa, satu per joker. randomIndex(size) harus mengembalikan 0..size-1.
+// Tiap match dipilih satu angka secara acak; empat kartu angka itu (♠ ♥ ♦ ♣) menjadi joker J1–J4.
+// randomIndex(size) harus mengembalikan 0..size-1.
 export function randomJokerLiterals(randomIndex: (size: number) => number): JokerLiterals {
-  const pool = [...ALL_CARDS];
+  const rank = CARD_RANKS[randomIndex(CARD_RANKS.length)]!;
   const picked = {} as Record<JokerId, CardId>;
-  for (const joker of JOKER_IDS) {
-    const [card] = pool.splice(randomIndex(pool.length), 1);
-    picked[joker] = card!;
-  }
+  JOKER_IDS.forEach((joker, index) => {
+    picked[joker] = `${rank}${CARD_SUITS[index]!}` as CardId;
+  });
   return picked;
 }
 

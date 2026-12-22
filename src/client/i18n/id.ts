@@ -256,7 +256,7 @@ export const id = {
     discardMenuTitle: 'Kartu di tumpukan buangan',
     deckMenuTitle: 'Deck tertutup',
     jokerNoticeTitle: 'Mode Sulit: Joker',
-    jokerNoticeBody: 'Setiap match, joker mewakili kartu acak (bisa 2, J, Q, 9, dan lainnya). Kartu di bawah ini adalah kartu yang diwakili joker di match ini.',
+    jokerNoticeBody: 'Setiap match, satu angka dipilih acak. Empat kartu angka itu (♠ ♥ ♦ ♣) menjadi joker di match ini.',
     jokerNoticeAck: 'Mengerti',
     discardButton: 'Buang',
     closeButton: 'Tutup',

@@ -10,10 +10,10 @@ function jokerFirstDeck(): CardId[] {
 
 describe('kartu yang diwakili joker per match', () => {
   it('joker yang dibuang menjadi kartu yang diwakilinya di match ini, bukan selalu 8', () => {
-    const literals: JokerLiterals = { J1: 'Qh', J2: '2c', J3: '9d', J4: 'Ka' };
+    const literals: JokerLiterals = { J1: 'Qs', J2: 'Qh', J3: 'Qd', J4: 'Qc' };
     const drawn = play(startTestGame(3, jokerFirstDeck(), HARD_RULES, literals), 0, { type: 'draw_deck' }, HARD_RULES);
     const next = play(drawn, 0, { type: 'discard', card: 'J1' as CardId }, HARD_RULES);
-    expect(next.currentMatch!.discard.at(-1)).toBe('Qh');
+    expect(next.currentMatch!.discard.at(-1)).toBe('Qs');
     expect(next.currentMatch!.jokerLiterals).toEqual(literals);
   });
 
@@ -24,10 +24,12 @@ describe('kartu yang diwakili joker per match', () => {
     expect(next.currentMatch!.jokerLiterals).toEqual(DEFAULT_JOKER_LITERALS);
   });
 
-  it('randomJokerLiterals menghasilkan 4 kartu biasa yang berbeda', () => {
-    const literals = randomJokerLiterals((size) => size - 1);
+  it('randomJokerLiterals memilih satu angka: empat joker adalah empat lambang angka itu', () => {
+    expect(randomJokerLiterals(() => 0)).toEqual({ J1: 'As', J2: 'Ah', J3: 'Ad', J4: 'Ac' });
+    expect(randomJokerLiterals((size) => size - 1)).toEqual({ J1: 'Ks', J2: 'Kh', J3: 'Kd', J4: 'Kc' });
+    const literals = randomJokerLiterals(() => 6);
     expect(isValidJokerLiterals(literals)).toBe(true);
-    expect(new Set(Object.values(literals)).size).toBe(4);
+    expect(new Set(Object.values(literals).map((card) => card.slice(0, -1))).size).toBe(1);
   });
 
   it('isValidJokerLiterals menolak joker, duplikat, dan kartu tidak dikenal', () => {
