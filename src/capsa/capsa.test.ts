@@ -114,18 +114,26 @@ describe('aturan main Capsa', () => {
     expect(createCapsaEvent(play(pairState, 0, '5s', '5h'), 1, { type: 'play', cards: cards('6h') }, AT)).toEqual({ ok: false, error: 'invalid_combo' });
   });
 
-  it('kartu 2 tidak bisa ditimpa kombinasi biasa, hanya banting atau bom', () => {
-    const state = play(stateWith({ 0: ['2s'], 1: ['As', '9c'], 2: [], 3: [] }, 0), 0, '2s');
-    expect(createCapsaEvent(state, 1, { type: 'play', cards: cards('As') }, AT)).toEqual({ ok: false, error: 'invalid_combo' });
+  it('kartu 2 tidak bisa ditimpa kombinasi biasa: pemain yang tidak punya langkah sah di-pass otomatis', () => {
+    const state = play(stateWith({ 0: ['2s', '3c'], 1: ['As', '9c'], 2: [], 3: [] }, 0), 0, '2s');
+    expect(state.match!.log.some((entry) => entry.type === 'pass' && entry.seat === 1 && entry.auto === true)).toBe(true);
+    expect(state.match!.table).toBeNull();
   });
 
-  it('reset meja: semua pemain lain pass, pemain terakhir yang menurunkan kartu memulai putaran baru', () => {
+  it('reset meja: semua pemain lain tidak bisa membalas, jadi pass otomatis dan meja direset', () => {
     let state = stateWith({ 0: ['Ks', '3s'], 1: ['5h'], 2: ['6h'], 3: ['7h'] }, 0);
     state = play(state, 0, 'Ks');
-    state = pass(state, 1);
-    state = pass(state, 2);
+    expect(state.match!.table).toBeNull();
+    expect(state.match!.turn).toBe(0);
+    expect(state.match!.log.filter((entry) => entry.type === 'pass' && entry.auto === true)).toHaveLength(3);
+  });
+
+  it('reset meja manual: pemain yang bisa membalas tetap harus pass sendiri', () => {
+    let state = stateWith({ 0: ['Ks', '3s'], 1: ['As', '4h'], 2: ['5h'], 3: ['6h'] }, 0);
+    state = play(state, 0, 'Ks');
+    expect(state.match!.turn).toBe(1);
     expect(state.match!.table).not.toBeNull();
-    state = pass(state, 3);
+    state = pass(state, 1);
     expect(state.match!.table).toBeNull();
     expect(state.match!.turn).toBe(0);
   });
@@ -140,18 +148,20 @@ describe('aturan main Capsa', () => {
     // Balasan dengan Full House lebih tinggi: pembanting (1) dilewati, giliran lanjut ke pemain 2.
     state = play(state, 0, 'Kh', 'Kd', 'Ks', 'Ac', 'Ad');
     expect(state.match!.counter).toBeNull();
-    expect(state.match!.turn).toBe(2);
-    expect(state.match!.skip).toEqual([]);
-    expect(state.match!.passed).toContain(1);
+    // Pemain 2 dan 3 tidak punya kartu yang bisa menimpa Full House, jadi keduanya pass otomatis dan meja direset ke pemain 0.
+    expect(state.match!.table).toBeNull();
+    expect(state.match!.turn).toBe(0);
   });
 
   it('banting: jika dibanting menolak membalas, ia dilewati satu putaran', () => {
     let state = play(stateWith({ 0: ['2s', '3c'], 1: ['5h', '5d', '5c', '9s', '9h', '4c'], 2: ['6c'], 3: ['7c'] }, 0), 0, '2s');
     state = play(state, 1, '5h', '5d', '5c', '9s', '9h');
-    state = pass(state, 0);
+    // Pemain 0 tidak punya Full House yang bisa membalas, jadi ia pass otomatis dan dilewati satu putaran.
     expect(state.match!.counter).toBeNull();
     expect(state.match!.skip).toEqual([0]);
-    expect(state.match!.turn).toBe(2);
+    expect(state.match!.log.some((entry) => entry.type === 'pass' && entry.seat === 0 && entry.auto === true)).toBe(true);
+    expect(state.match!.table).toBeNull();
+    expect(state.match!.turn).toBe(1);
   });
 
   it('bom melawan kartu 2 langsung mengakhiri match: pembom +4, yang dibom -4', () => {
@@ -261,5 +271,60 @@ describe('jumlah pemain dan pack kartu', () => {
     const result = createCapsaEvent(withPair, 0, { type: 'play', cards: ['7h', '7h~2'] as CardId[] }, AT);
     expect(result.ok).toBe(true);
     expect(classifyCapsa(['7h', '7h~2'] as CardId[])?.kind).toBe('pair');
+  });
+});
+
+describe('aturan tambahan Capsa', () => {
+  it('kartu 2 tidak boleh menjadi kartu terakhir yang menghabiskan tangan', () => {
+    const state = stateWith({ 0: ['2s'], 1: ['3c'] }, 0);
+    expect(createCapsaEvent(state, 0, { type: 'play', cards: cards('2s') }, AT)).toEqual({ ok: false, error: 'two_cannot_finish' });
+  });
+
+  it('kartu 2 boleh diturunkan bila tangan masih punya kartu lain', () => {
+    const state = stateWith({ 0: ['2s', '3c'], 1: ['4c'] }, 0);
+    expect(createCapsaEvent(state, 0, { type: 'play', cards: cards('2s') }, AT).ok).toBe(true);
+  });
+
+  it('pemain yang memimpin meja hanya dengan kartu 2 keluar dari urutan', () => {
+    let state = stateWith({ 0: ['Ks', '2s'], 1: ['5c'], 2: ['6c'], 3: ['7c'] }, 0);
+    state = play(state, 0, 'Ks');
+    // Pemain 1–3 tidak bisa membalas K, jadi meja direset ke pemain 0, yang hanya punya 2 dan tidak bisa memimpin dengan itu.
+    expect(state.match!.table).toBeNull();
+    expect(state.match!.finished).toContain(0);
+    expect(state.match!.log.some((entry) => entry.type === 'stuck' && entry.seat === 0)).toBe(true);
+    expect(state.match!.turn).toBe(1);
+  });
+
+  it('3 pemain: urutan habis 3/2/1', () => {
+    const base = createCapsaState(playersOf(3));
+    if (!base.ok) throw new Error('state');
+    const hands: Record<number, CardId[]> = { 0: cards('Ks'), 1: cards('As', '4h'), 2: cards('5c', '6c') };
+    const state: CapsaState = {
+      ...base.value,
+      match: {
+        index: 1,
+        starter: 0,
+        hands,
+        turn: 0,
+        table: null,
+        passed: [],
+        skip: [],
+        counter: null,
+        finished: [],
+        status: 'running',
+        endReason: null,
+        bomb: null,
+        log: [],
+      },
+    };
+    let next = play(state, 0, 'Ks');
+    next = play(next, 1, 'As');
+    // Pemain 2 tidak bisa membalas As, jadi pass otomatis dan meja direset ke pemain 1.
+    expect(next.match!.table).toBeNull();
+    expect(next.match!.turn).toBe(1);
+    next = play(next, 1, '4h');
+    expect(next.match!.status).toBe('ended');
+    expect(next.matches[0]!.order).toEqual([0, 1, 2]);
+    expect(next.matches[0]!.points).toEqual({ 0: 3, 1: 2, 2: 1 });
   });
 });

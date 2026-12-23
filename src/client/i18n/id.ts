@@ -1,4 +1,5 @@
 const errors: Readonly<Record<string, string>> = {
+  two_cannot_finish: 'Kartu 2 tidak boleh jadi kartu terakhir yang menghabiskan tanganmu.',
   invalid_name: 'Nama tidak valid. Periksa panjang nama dan hindari karakter kontrol.',
   name_taken: 'Nama itu sudah dipakai. Coba nama lain.',
   room_full: 'Ruang tunggu sudah penuh.',
@@ -188,7 +189,12 @@ export const id = {
     actionUnsort: 'Urutan asli',
     handTitle: 'Kartu kamu',
     handEmpty: 'Tanganmu kosong.',
-    selectHint: 'Ketuk kartu untuk memilih. Melawan kartu 2: Full House untuk Banting, 4 sama atau Seri 4+ untuk Bom.',
+    selectHint: 'Ketuk kartu untuk memilih. Kartu 2 tidak boleh jadi kartu terakhir. Melawan kartu 2: Full House untuk Banting, 4 sama atau Seri 4+ untuk Bom.',
+    dragHint: 'Geser kartu untuk mengatur urutan. Panah kiri/kanan juga bisa dipakai.',
+    noSelection: 'Belum ada kartu dipilih.',
+    invalidSelection: 'Kombinasi ini tidak sah.',
+    selectedSummary: (count: number, kind: string): string => `${count} kartu · ${kind}`,
+    actionBar: 'Aksi',
     logTitle: 'Catatan',
     scoreTitle: 'Skor',
     nextMatch: 'Match berikutnya',
@@ -204,6 +210,8 @@ export const id = {
       bomb: (name: string, target: string): string => `${name} mengebom ${target}!`,
       reset: (name: string): string => `${name} membuka putaran baru`,
       finish: (name: string): string => `${name} habis kartu`,
+      autoPass: (name: string): string => `${name} pass otomatis`,
+      stuck: (name: string): string => `${name} hanya punya kartu 2 dan tidak bisa memimpin, keluar dari urutan`,
     },
   },
   game: {

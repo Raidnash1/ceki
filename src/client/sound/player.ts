@@ -29,6 +29,21 @@ const NOTES: Readonly<Record<SoundCue, readonly Note[]>> = {
     { frequency: 220, start: 0.14, length: 0.07 },
     { frequency: 220, start: 0.28, length: 0.07 },
   ],
+  // Capsa: pass turun pelan, banting naik cepat dengan nada tajam, bom berat dan panjang.
+  pass: [
+    { frequency: 392, start: 0, length: 0.14 },
+    { frequency: 294, start: 0.12, length: 0.18 },
+  ],
+  banting: [
+    { frequency: 659, start: 0, length: 0.09 },
+    { frequency: 880, start: 0.08, length: 0.09 },
+    { frequency: 1319, start: 0.16, length: 0.22 },
+  ],
+  bomb: [
+    { frequency: 110, start: 0, length: 0.55 },
+    { frequency: 82, start: 0.08, length: 0.6 },
+    { frequency: 55, start: 0.2, length: 0.7 },
+  ],
   ceki: [
     { frequency: 523, start: 0, length: 0.2 },
     { frequency: 659, start: 0.18, length: 0.2 },

@@ -1,6 +1,6 @@
 import type { GameView, ServerView } from '../../shared/types.js';
 
-export type SoundCue = 'your_turn' | 'ceki' | 'idle';
+export type SoundCue = 'your_turn' | 'ceki' | 'idle' | 'pass' | 'banting' | 'bomb';
 
 // Setelah sekian lama giliran tidak ada tindakan, pemain diingatkan dengan suara.
 export const IDLE_REMINDER_MS = 30_000;
