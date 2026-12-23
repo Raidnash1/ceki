@@ -23,6 +23,8 @@ export interface DiscardTargetInput {
   playerCount: number;
   // Batas kartu teratas Buangan yang boleh diambil. Null = tanpa batas.
   pickupLimit?: number | null;
+  // Pengambilan pertama dari Buangan dalam match: hanya Seri murni.
+  firstPickup?: boolean;
 }
 
 const NUMBER_RANKS = new Set<CardRank>(['2', '3', '4', '5', '6', '7', '8', '9', '10']);
@@ -34,7 +36,8 @@ function rankGroup(rank: CardRank): 'number' | 'face' | null {
   return null;
 }
 
-export function findJagoPairs(hand: readonly CardId[], target: CardId): JagoCompletion[] {
+// pureSeriOnly: pengambilan pertama dari Buangan dalam satu match. Tanpa joker (Seri atau Reel murni).
+export function findJagoPairs(hand: readonly CardId[], target: CardId, pureSeriOnly = false): JagoCompletion[] {
   const targetDetails = getCardDetails(target);
   if (!targetDetails) return [];
 
@@ -46,6 +49,7 @@ export function findJagoPairs(hand: readonly CardId[], target: CardId): JagoComp
       const secondCard = hand[secondIndex]!;
       // Joker menggantikan kartu apa pun: pasangan diuji langsung sebagai kombinasi dengan Target.
       if (isJokerCard(firstCard) || isJokerCard(secondCard)) {
+        if (pureSeriOnly) continue;
         const combo = classifyCombo([firstCard, secondCard, target]);
         if (combo !== null) {
           completions.push({
@@ -109,7 +113,7 @@ export function validateDiscardTarget(input: DiscardTargetInput): DiscardTargetR
     return { ok: false, code: 'too_deep' };
   }
 
-  const completions = findJagoPairs(input.initialHand, input.target);
+  const completions = findJagoPairs(input.initialHand, input.target, input.firstPickup === true);
   const hasSeri = completions.some(({ kind, fourAce }) => kind === 'seri' || fourAce === true);
   const hasReel = completions.some(({ kind }) => kind === 'reel');
   if (!hasSeri && !hasReel) return { ok: false, code: 'no_jago' };

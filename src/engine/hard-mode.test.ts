@@ -3,7 +3,7 @@ import { DEFAULT_RULES, HARD_RULES } from '../shared/constants.js';
 import type { MatchState } from '../shared/types.js';
 import { buildDeck, type CardId } from './cards.js';
 import { classifyCombo, jokerResolutions } from './combos.js';
-import { findCekiCards } from './ceki.js';
+import { canCekiByDiscard } from './ceki.js';
 import { groupHand } from './grouping.js';
 import { findJagoPairs, validateDiscardTarget } from './jago.js';
 import { scoreMatch } from './scoring.js';
@@ -58,8 +58,8 @@ describe('joker sebagai pengganti kartu', () => {
     expect(findJagoPairs(cards('J1', '9s'), '10s' as CardId)).toEqual([{ pair: cards('J1', '9s'), kind: 'seri' }]);
   });
 
-  it('Ceki dengan joker di Hand dihitung lewat kartu pelengkap di Deck', () => {
-    expect(findCekiCards(cards('J1', '9s', '10s'), [], [], true).length).toBeGreaterThan(0);
+  it('Ceki dengan joker di Hand: joker ikut dihitung di sisa Hand setelah satu kartu dibuang', () => {
+    expect(canCekiByDiscard(cards('9s', '10s', 'J1', 'Qs'), [])).toBe(true);
   });
 });
 
@@ -108,6 +108,25 @@ function hardMatch(hand: CardId[], deck: CardId[]): { state: ReturnType<typeof s
   const state = startTestGame(3, hardDeck([...hand, ...HAND_ONE, ...HAND_TWO, ...deck]), HARD_RULES);
   return { state, match: state.currentMatch! };
 }
+
+describe('joker di meja dihitung dari kartu penggantinya', () => {
+  it('J1 Kh Qh di meja bernilai 6 (joker sebagai J), bukan 5', () => {
+    const state = startTestGame(3, buildDeck(true), HARD_RULES);
+    const match: MatchState = {
+      ...state.currentMatch!,
+      status: 'ended',
+      endReason: 'ceki',
+      endSeat: 0,
+      finisher: '9c' as CardId,
+      turn: { ...state.currentMatch!.turn, take: null },
+      table: { 0: [cards('J1', 'Kh', 'Qh')], 1: [], 2: [] },
+      hands: { 0: [], 1: [], 2: [] },
+      traps: [],
+    };
+    const [score] = scoreMatch(match, state.seats, HARD_RULES);
+    expect(score!.combo).toBe(6);
+  });
+});
 
 describe('joker dibuang dan finisher udara', () => {
   it('membuang joker kena penalti, masuk Buangan sebagai 8, dan permainan lanjut', () => {

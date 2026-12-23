@@ -475,7 +475,7 @@ Di ruang tunggu: pemain yang tidak punya koneksi lebih dari `LOBBY_DISCONNECT_MS
 
 **Aturan.** Pembuat room memilih mode saat membuat room, `Mudah` atau `Sulit`. Mode berlaku untuk seluruh permainan di room itu. Mudah memakai aturan 6.1 sampai 6.13. Sulit menambah aturan berikut:
 
-1. Empat 8 (8♠ 8♥ 8♦ 8♣) di deck menjadi joker (J1–J4). Tiap match, satu angka dipilih acak dari 13 angka; empat kartu angka itu (♠ ♥ ♦ ♣) menjadi joker J1–J4 untuk match itu, dan ditampilkan kepada pemain. Joker menggantikan kartu apa pun di combo. Poin combo dihitung dari kartu pengganti yang poinnya paling tinggi.
+1. Tiap match, satu angka dipilih acak dari 13 angka. Keempat kartu angka itu (♠ ♥ ♦ ♣) di deck diganti joker J1–J4, sehingga tidak ada kartu asli angka itu di match tersebut. Pemetaan joker ditampilkan kepada pemain. Joker tidak terdobel dengan kartu aslinya. Joker menggantikan kartu apa pun di combo. Poin combo dihitung dari kartu pengganti yang poinnya paling tinggi.
 2. Ambil dari Buangan hanya kartu paling atas: maksimal 7 kartu (4 pemain) atau 9 kartu (3 pemain). Target yang lebih dalam ditolak `too_deep`.
 3. Joker yang masih di Hand saat match berakhir kena -25 per joker. Berlaku di semua akhir match kecuali Explosion.
 4. Membuang joker kena -25 dan permainan lanjut. Joker yang dibuang menjadi kartu yang diwakilinya pada match itu di Buangan. Membuang joker tidak pernah menang Ceki.

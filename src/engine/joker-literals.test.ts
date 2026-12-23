@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { HARD_RULES } from '../shared/constants.js';
-import { buildDeck, DEFAULT_JOKER_LITERALS, isValidJokerLiterals, randomJokerLiterals, type CardId, type JokerLiterals } from './cards.js';
+import { buildDeck, DEFAULT_JOKER_LITERALS, isValidJokerLiterals, randomJokerLiterals, type CardId, type CardRank, type JokerLiterals } from './cards.js';
 import { play, startTestGame } from './test-helpers.js';
 
 // Deck mode sulit dengan J1 di urutan pertama, sehingga J1 masuk Hand seat 0.
-function jokerFirstDeck(): CardId[] {
-  return ['J1' as CardId, ...buildDeck(true).filter((card) => card !== 'J1')];
+function jokerFirstDeck(rank: CardRank = '8'): CardId[] {
+  return ['J1' as CardId, ...buildDeck(true, rank).filter((card) => card !== 'J1')];
 }
 
 describe('kartu yang diwakili joker per match', () => {
   it('joker yang dibuang menjadi kartu yang diwakilinya di match ini, bukan selalu 8', () => {
     const literals: JokerLiterals = { J1: 'Qs', J2: 'Qh', J3: 'Qd', J4: 'Qc' };
-    const drawn = play(startTestGame(3, jokerFirstDeck(), HARD_RULES, literals), 0, { type: 'draw_deck' }, HARD_RULES);
+    const drawn = play(startTestGame(3, jokerFirstDeck('Q'), HARD_RULES, literals), 0, { type: 'draw_deck' }, HARD_RULES);
     const next = play(drawn, 0, { type: 'discard', card: 'J1' as CardId }, HARD_RULES);
     expect(next.currentMatch!.discard.at(-1)).toBe('Qs');
     expect(next.currentMatch!.jokerLiterals).toEqual(literals);
@@ -22,6 +22,13 @@ describe('kartu yang diwakili joker per match', () => {
     const next = play(drawn, 0, { type: 'discard', card: 'J1' as CardId }, HARD_RULES);
     expect(next.currentMatch!.discard.at(-1)).toBe('8s');
     expect(next.currentMatch!.jokerLiterals).toEqual(DEFAULT_JOKER_LITERALS);
+  });
+
+  it('deck mode sulit tidak punya kartu asli angka yang dipilih: semuanya diganti joker', () => {
+    const deck = buildDeck(true, 'Q');
+    expect(deck.filter((card) => card.startsWith('Q'))).toEqual([]);
+    expect(deck.filter((card) => card === 'J1' || card === 'J2' || card === 'J3' || card === 'J4')).toHaveLength(4);
+    expect(deck).toHaveLength(52);
   });
 
   it('randomJokerLiterals memilih satu angka: empat joker adalah empat lambang angka itu', () => {

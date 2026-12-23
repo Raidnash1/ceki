@@ -277,6 +277,22 @@ describe('HTTP server', () => {
     expect((await loadGame(dataDir))?.state.currentMatch?.turn.seat).toBe(1);
   });
 
+  it('stores a Hand reorder from a player who is not on turn and rejects an incomplete order', async () => {
+    const { app, dataDir } = await makeApp();
+    await startGame(app);
+    const hand = (await loadGame(dataDir))!.state.currentMatch!.hands[1]!;
+
+    const order = [...hand].reverse();
+    expect((await post(app, '/api/game/action', PLAYER_SESSIONS[1]!, { type: 'reorder_hand', order })).statusCode).toBe(200);
+    const stored = await loadGame(dataDir);
+    expect(stored!.state.currentMatch!.hands[1]).toEqual(order);
+    const events = (await readGameRecord(dataDir)).events;
+    expect(events.at(-1)?.type).toBe('hand_reordered');
+
+    const incomplete = await post(app, '/api/game/action', PLAYER_SESSIONS[1]!, { type: 'reorder_hand', order: hand.slice(1) });
+    expect(incomplete.json()).toEqual({ error: { code: 'card_not_in_hand' } });
+  });
+
   it('starts the next match with the ranked starter after a completed match', async () => {
     const prefix = [
       'As', 'Ah', 'Ad', 'Ac', '2s', '4s', '6s',
@@ -541,7 +557,7 @@ describe('mode permainan room', () => {
 
   it('room sulit memakai deck dengan joker dan batas Buangan, dan tetap bisa dimuat ulang', async () => {
     const dataDir = await makeDirectory();
-    const app = await makeAppAt(dataDir, { deckFactory: (jokers) => buildDeck(jokers) });
+    const app = await makeAppAt(dataDir, { deckFactory: (jokers, jokerRank) => buildDeck(jokers, jokerRank) });
     const created = await app.inject({ method: 'POST', url: '/api/rooms', payload: { mode: 'hard' }, headers: { cookie: cookie(CREATOR_SESSION) } });
     expect(created.statusCode).toBe(200);
     await claimHost(app);

@@ -20,4 +20,10 @@ describe('warna combo di tangan', () => {
     expect(moved.get('5h' as CardId)).toBe(0);
     expect(moved.get('2s' as CardId)).toBe(1);
   });
+
+  it('kartu yang dipindah jauh dari seri-nya tidak lagi satu combo', () => {
+    const apart = comboColorIndexes(cards('2h', '3h', '9d', '4h'), []);
+    expect(apart.has('2h' as CardId)).toBe(false);
+    expect(apart.has('4h' as CardId)).toBe(false);
+  });
 });

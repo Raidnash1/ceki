@@ -7,7 +7,7 @@ import { APP_NAME, BODY_LIMIT_BYTES, DEFAULT_PORT, MAX_PLAYERS, MIN_PLAYERS, SES
 import { parseGameModeBody } from './validation.js';
 import type { Rules } from '../shared/constants.js';
 import type { GameEvent, GamePlayer } from '../shared/types.js';
-import { buildDeck, randomJokerLiterals, type CardId } from '../engine/cards.js';
+import { buildDeck, jokerRankOf, randomJokerLiterals, type CardId, type CardRank, type JokerLiterals } from '../engine/cards.js';
 import { createInitialGameState, nextStarterSeat } from '../engine/game.js';
 import { applyGameEvent, createPlayerEvent } from '../engine/match.js';
 import { createHostKey } from './host.js';
@@ -46,7 +46,7 @@ export interface AppOptions {
   now?: () => Date;
   gameId?: () => string;
   playerId?: () => string;
-  deckFactory?: (jokers: boolean) => CardId[];
+  deckFactory?: (jokers: boolean, jokerRank: CardRank) => CardId[];
   rules?: Readonly<Rules>;
   development?: boolean;
 }
@@ -66,8 +66,8 @@ async function readClientFile(filePath: string): Promise<Buffer | null> {
   }
 }
 
-function shuffledDeck(jokers: boolean): CardId[] {
-  const deck = buildDeck(jokers);
+function shuffledDeck(jokers: boolean, jokerRank: CardRank = '8'): CardId[] {
+  const deck = buildDeck(jokers, jokerRank);
   for (let index = deck.length - 1; index > 0; index -= 1) {
     const target = randomInt(index + 1);
     [deck[index], deck[target]] = [deck[target]!, deck[index]!];
@@ -135,6 +135,12 @@ export function createApp(options: AppOptions = {}) {
   const registry = new RoomRegistry(registryOptions);
   const gameId = options.gameId ?? randomUUID;
   const deckFactory = options.deckFactory ?? shuffledDeck;
+  // Satu match: deck dan, di mode sulit, pemetaan joker (satu angka acak) dibuat bersamaan.
+  const dealMatch = (jokers: boolean): { deck: CardId[]; jokerLiterals?: JokerLiterals } => {
+    const jokerLiterals = jokers ? randomJokerLiterals(randomInt) : undefined;
+    const deck = deckFactory(jokers, jokerRankOf(jokerLiterals));
+    return jokerLiterals ? { deck, jokerLiterals } : { deck };
+  };
 
   function makeEventTime(): string {
     return clock().toISOString();
@@ -355,8 +361,7 @@ export function createApp(options: AppOptions = {}) {
       type: 'match_started',
       matchIndex: 1,
       starterSeat: 0,
-      deck: deckFactory(room.rules.jokers),
-      ...(room.rules.jokers ? { jokerLiterals: randomJokerLiterals(randomInt) } : {}),
+      ...dealMatch(room.rules.jokers),
       at: makeEventTime(),
     };
     const applied = applyGameEvent(initial.value, event, room.rules);
@@ -394,8 +399,7 @@ export function createApp(options: AppOptions = {}) {
       type: 'match_started',
       matchIndex: match.matchIndex + 1,
       starterSeat: nextStarterSeat(state),
-      deck: deckFactory(room.rules.jokers),
-      ...(room.rules.jokers ? { jokerLiterals: randomJokerLiterals(randomInt) } : {}),
+      ...dealMatch(room.rules.jokers),
       at: makeEventTime(),
     };
     const error = await room.commit(event);

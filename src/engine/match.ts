@@ -7,17 +7,20 @@ import type {
   MatchState,
 } from '../shared/types.js';
 import { isCardId, isJokerCard, type CardId } from './cards.js';
-import { findCekiCards } from './ceki.js';
+import { canCekiAnyOrder } from './ceki.js';
 import { isSeriActive, classifyCombo } from './combos.js';
+import { canPartitionInOrder, partitionInOrder } from './grouping.js';
 import { findJagoPairs, validateDiscardTarget } from './jago.js';
-import { finishMatch, recalculateActiveCeki, recalculateCeki, startMatch, updateSeat } from './game.js';
+import { finishMatch, recalculateActiveCeki, recalculateCeki, recalculateOrderedCeki, startMatch, updateSeat } from './game.js';
 
 export type PlayerAction =
   | { type: 'draw_deck' }
   | { type: 'draw_discard'; target: CardId }
   | { type: 'table_set'; groups: CardId[][] }
   | { type: 'discard'; card: CardId }
-  | { type: 'close'; finisher: CardId };
+  | { type: 'close'; finisher: CardId }
+  // Urutan Hand adalah pengaturan pemain sendiri: boleh kapan saja selama match berjalan, tidak harus giliran sendiri.
+  | { type: 'reorder_hand'; order: CardId[] };
 
 function currentMatch(state: GameState): MatchState | null {
   return state.currentMatch;
@@ -25,10 +28,6 @@ function currentMatch(state: GameState): MatchState | null {
 
 function playerCountFor(state: GameState): PlayerCount {
   return state.seats.length as PlayerCount;
-}
-
-function tableCards(match: MatchState): CardId[] {
-  return Object.values(match.table).flat(2);
 }
 
 function groupSetError(match: MatchState, seat: number, groups: readonly (readonly CardId[])[]): EngineError | null {
@@ -56,6 +55,23 @@ function groupSetError(match: MatchState, seat: number, groups: readonly (readon
   return null;
 }
 
+// Urutan baru harus berisi kartu yang sama persis dengan Hand sekarang, hanya posisinya yang berubah.
+function reorderError(match: MatchState, seat: number, order: readonly CardId[]): EngineError | null {
+  if (match.status !== 'running') return 'game_not_active';
+  const hand = match.hands[seat];
+  if (hand === undefined) return 'invalid_event';
+  if (order.some((card) => !isCardId(card))) return 'invalid_card';
+  if (order.length !== hand.length) return 'card_not_in_hand';
+  const counts = new Map<CardId, number>();
+  for (const card of hand) counts.set(card, (counts.get(card) ?? 0) + 1);
+  for (const card of order) {
+    const left = counts.get(card) ?? 0;
+    if (left === 0) return 'card_not_in_hand';
+    counts.set(card, left - 1);
+  }
+  return null;
+}
+
 function validatePlayerAction(state: GameState, seat: number, action: PlayerAction): EngineError | null {
   const match = currentMatch(state);
   if (state.status !== 'active' || match === null || match.status !== 'running') return 'game_not_active';
@@ -74,7 +90,7 @@ function validatePlayerAction(state: GameState, seat: number, action: PlayerActi
     const hand = match.hands[seat] ?? [];
     if (!hand.includes(action.finisher)) return 'card_not_in_hand';
     const rest = hand.filter((card) => card !== action.finisher);
-    if (findPartition(rest, isSeriActive(workingTable(match, seat))) === null) return 'hand_not_grouped';
+    if (partitionInOrder(rest, isSeriActive(workingTable(match, seat))) === null) return 'hand_not_grouped';
     return lockError(match, seat);
   }
 
@@ -90,10 +106,12 @@ function validatePlayerAction(state: GameState, seat: number, action: PlayerActi
       turnNumber: match.turn.number,
       playerCount: state.seats.length,
       pickupLimit: match.pickupLimit,
+      firstPickup: match.pickedFromDiscard[seat] !== true,
     });
     return result.ok ? null : result.code;
   }
 
+  if (action.type !== 'discard') return 'invalid_event';
   if (match.turn.phase !== 'arrange') return 'wrong_phase';
 
   if (!isCardId(action.card)) return 'invalid_card';
@@ -118,6 +136,13 @@ export function createPlayerEvent(
   action: PlayerAction,
   at: string,
 ): EngineResult<GameEvent> {
+  if (action.type === 'reorder_hand') {
+    const match = currentMatch(state);
+    if (state.status !== 'active' || match === null) return { ok: false, error: 'game_not_active' };
+    const error = reorderError(match, seat, action.order);
+    if (error !== null) return { ok: false, error };
+    return { ok: true, value: { type: 'hand_reordered', seat, order: [...action.order], at } };
+  }
   const error = validatePlayerAction(state, seat, action);
   if (error !== null) return { ok: false, error };
 
@@ -151,7 +176,7 @@ function drawFromDiscard(match: MatchState, seat: number, target: CardId): Match
   const index = match.discard.indexOf(target);
   const takenCards = match.discard.slice(index);
   const hand = [...(match.hands[seat] ?? []), ...takenCards];
-  const completions = findJagoPairs(turnStartHand(match, seat), target);
+  const completions = findJagoPairs(turnStartHand(match, seat), target, match.pickedFromDiscard[seat] !== true);
   const take = { target, pairs: completions.map(({ pair }) => pair) };
   const triggeredTrap = match.pendingTrap?.cekiSeat === seat && takenCards.includes(match.pendingTrap.card)
     ? { makerSeat: match.pendingTrap.makerSeat, card: match.pendingTrap.card }
@@ -163,6 +188,7 @@ function drawFromDiscard(match: MatchState, seat: number, target: CardId): Match
     turn: { ...match.turn, phase: 'arrange', take },
     traps: triggeredTrap === null ? match.traps : [...match.traps, triggeredTrap],
     pendingTrap: match.pendingTrap?.cekiSeat === seat ? null : match.pendingTrap,
+    pickedFromDiscard: { ...match.pickedFromDiscard, [seat]: true },
   };
 }
 
@@ -238,9 +264,10 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
     return finishMatch({ ...state, currentMatch: ended }, ended, rules);
   }
 
-  const updated = recalculateCeki(base, state.seats, rules);
+  const updated = recalculateCeki(base, state.seats);
   const seriActive = isSeriActive(newTable);
-  if (!joker && findPartition(hands[seat]!, seriActive) !== null) {
+  // Ceki menurut urutan Hand sekarang: sisa Hand setelah Buang harus habis dibagi menjadi combo yang berdampingan.
+  if (!joker && canPartitionInOrder(hands[seat]!, seriActive)) {
     const ended: MatchState = {
       ...updated,
       status: 'ended',
@@ -265,10 +292,10 @@ function discardCard(state: GameState, event: Extract<GameEvent, { type: 'discar
   }
 
   const nextSeat = (seat + 1) % state.seats.length;
-  const allTable = tableCards(updated);
   const nextHand = updated.hands[nextSeat] ?? [];
-  const nextCekiCards = findCekiCards(nextHand, updated.table[nextSeat] ?? [], allTable);
-  const pendingTrap = nextCekiCards.includes(discarded)
+  const nextTable = updated.table[nextSeat] ?? [];
+  // Jebakan: kartu ini membuat Hand pemain berikutnya bisa Ceki (dengan mengatur ulang urutannya), padahal sebelumnya belum bisa.
+  const pendingTrap = !canCekiAnyOrder(nextHand, nextTable) && canCekiAnyOrder([...nextHand, discarded], nextTable)
     ? { makerSeat: seat, card: discarded, cekiSeat: nextSeat }
     : null;
   const withTrap: MatchState = { ...updated, pendingTrap };
@@ -287,7 +314,7 @@ function closeByFinisher(
 ): GameState {
   const hand = match.hands[seat] ?? [];
   const rest = hand.filter((card) => card !== finisher);
-  const laid = findPartition(rest, isSeriActive(workingTable(match, seat))) ?? [];
+  const laid = partitionInOrder(rest, isSeriActive(workingTable(match, seat))) ?? [];
   const pendingGroups = match.pending?.seat === seat ? match.pending.groups : [];
   const base: MatchState = {
     ...match,
@@ -296,7 +323,7 @@ function closeByFinisher(
     pending: null,
     pendingTrap: null,
   };
-  const updated = recalculateCeki(base, state.seats, rules);
+  const updated = recalculateCeki(base, state.seats);
   const ended: MatchState = {
     ...updated,
     status: 'ended',
@@ -309,40 +336,13 @@ function closeByFinisher(
 
 // Membagi kartu menjadi combo yang sah secara tepat (tanpa sisa). Null jika tidak bisa.
 // Seri yang ikut dalam pembagian mengaktifkan Reel di pembagian yang sama, seperti saat Turunkan.
-function findPartition(cards: readonly CardId[], seriActiveNow: boolean): CardId[][] | null {
-  const memo = new Map<number, CardId[][] | null>();
-  const solve = (mask: number, seriUsed: boolean, reelUsed: boolean): CardId[][] | null => {
-    if (mask === 0) return seriActiveNow || seriUsed || !reelUsed ? [] : null;
-    const key = mask * 4 + (seriUsed ? 2 : 0) + (reelUsed ? 1 : 0);
-    if (memo.has(key)) return memo.get(key)!;
-    const indices = cards.map((_, index) => index).filter((index) => (mask & (1 << index)) !== 0);
-    const first = indices[0]!;
-    const others = indices.slice(1);
-    let result: CardId[][] | null = null;
-    for (let subset = 0; subset < 1 << others.length && result === null; subset += 1) {
-      const picked = [first, ...others.filter((_, bit) => (subset & (1 << bit)) !== 0)];
-      const group = picked.map((index) => cards[index]!);
-      const combo = classifyCombo(group);
-      if (combo === null) continue;
-      const isReel = combo.kind === 'reel' && combo.fourAce !== true;
-      let remaining = mask;
-      for (const index of picked) remaining &= ~(1 << index);
-      const tail = solve(remaining, seriUsed || combo.kind === 'seri', reelUsed || isReel);
-      if (tail !== null) result = [group, ...tail];
-    }
-    memo.set(key, result);
-    return result;
-  };
-  return solve((1 << cards.length) - 1, false, false);
-}
-
 // Kartu yang bisa dipilih sebagai Finisher Tutup (pemain yang sedang Arrange): sisa Hand harus bisa dibagi menjadi combo.
 export function closeOptions(match: MatchState, seat: number): CardId[] {
   if (match.status !== 'running' || match.turn.seat !== seat || match.turn.phase !== 'arrange') return [];
   if (lockError(match, seat) !== null) return [];
   const hand = match.hands[seat] ?? [];
   const seriActive = isSeriActive(workingTable(match, seat));
-  return hand.filter((card) => findPartition(hand.filter((other) => other !== card), seriActive) !== null);
+  return hand.filter((card) => partitionInOrder(hand.filter((other) => other !== card), seriActive) !== null);
 }
 
 function applyPlayerEvent(
@@ -384,6 +384,14 @@ export function applyGameEvent(
   rules: Readonly<Rules> = DEFAULT_RULES,
 ): EngineResult<GameState> {
   if (event.type === 'match_started') return startMatch(state, event, rules);
+  if (event.type === 'hand_reordered') {
+    const match = state.currentMatch;
+    if (state.status !== 'active' || match === null) return { ok: false, error: 'game_not_active' };
+    const error = reorderError(match, event.seat, event.order);
+    if (error !== null) return { ok: false, error };
+    const reordered: MatchState = { ...match, hands: { ...match.hands, [event.seat]: [...event.order] } };
+    return { ok: true, value: { ...state, currentMatch: recalculateOrderedCeki(reordered, state.seats, event.seat, rules) } };
+  }
   if (event.type === 'game_cancelled') {
     if (state.status !== 'active') return { ok: false, error: 'game_not_active' };
     return { ok: true, value: { ...state, status: 'cancelled' } };
@@ -449,6 +457,7 @@ export function canDiscardTarget(
     turnNumber: match.turn.number,
     playerCount: state.seats.length,
     pickupLimit: match.pickupLimit,
+    firstPickup: match.pickedFromDiscard[seat] !== true,
   });
   return result.ok ? { ok: true, value: result.cards } : { ok: false, error: result.code };
 }

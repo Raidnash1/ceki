@@ -23,7 +23,7 @@ interface PlayingCardProps {
 }
 
 export function PlayingCard({ card, size }: PlayingCardProps) {
-  // Joker tampil persis seperti kartu aslinya (8 yang digantikannya).
+  // Joker tampil persis seperti kartu angka yang digantikannya (tidak ada kartu asli angka itu di deck).
   const jokerLiterals = useContext(JokerLiteralsContext);
   const details = getCardDetails(isJokerCard(card) ? jokerLiterals[card] : card);
   if (details === null) throw new TypeError('Card id must be canonical.');

@@ -80,15 +80,24 @@ export function isJokerCard(card: string): card is JokerId {
   return (JOKER_IDS as readonly string[]).includes(card);
 }
 
-export function buildDeck(withJokers = false): CardId[] {
+// Deck 52 kartu. Mode sulit: empat kartu berangka jokerRank (default 8) diganti joker J1–J4 (urutan lambang ♠ ♥ ♦ ♣).
+export function buildDeck(withJokers = false, jokerRank: CardRank = '8'): CardId[] {
   return CARD_SUITS.flatMap((suit) => CARD_RANKS.map((rank) => {
-    if (withJokers && rank === '8') return jokerPlaceholder(suit);
+    if (withJokers && rank === jokerRank) return JOKER_IDS[CARD_SUITS.indexOf(suit)]!;
     return `${rank}${suit}` as CardId;
   }));
 }
 
-function jokerPlaceholder(suit: CardSuit): CardId {
-  return (Object.keys(DEFAULT_JOKER_LITERALS) as JokerId[]).find((joker) => DEFAULT_JOKER_LITERALS[joker] === `8${suit}`)!;
+// Deck yang sah untuk match. Riwayat deploy sebelumnya membuat deck dengan 8 sebagai joker, jadi bentuk itu tetap diterima.
+export function acceptableDecks(withJokers: boolean, jokerRank: CardRank): CardId[][] {
+  if (!withJokers || jokerRank === '8') return [buildDeck(withJokers, jokerRank)];
+  return [buildDeck(true, jokerRank), buildDeck(true, '8')];
+}
+
+// Angka yang dipilih untuk joker pada match ini: kartu J1 menentukan angkanya.
+export function jokerRankOf(literals: JokerLiterals | undefined): CardRank {
+  const card = getCardDetails(literals?.J1 ?? DEFAULT_JOKER_LITERALS.J1);
+  return card?.rank ?? '8';
 }
 
 export function formatCard(card: CardId): string {

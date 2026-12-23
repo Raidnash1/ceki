@@ -3,7 +3,7 @@ import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'nod
 import { dirname, join } from 'node:path';
 import { DEFAULT_RULES, ROOM_FILE_SCHEMA_VERSION, rulesForMode, type GameMode, type Rules } from '../shared/constants.js';
 import type { GameRecord, GameState } from '../shared/types.js';
-import { buildDeck, type CardId } from '../engine/cards.js';
+import { acceptableDecks, jokerRankOf, type CardId } from '../engine/cards.js';
 import { reduceGame } from '../engine/reducer.js';
 import { isRecord, parseGameRecord } from './validation.js';
 
@@ -44,9 +44,9 @@ function hasValidCardLocations(state: GameState, jokers: boolean): boolean {
     ...(match.pending?.groups.flat() ?? []),
   ];
   const unique = new Set(cards);
-  const canonical = buildDeck(jokers);
-  return cards.length === canonical.length && unique.size === cards.length &&
-    canonical.every((card) => unique.has(card));
+  return acceptableDecks(jokers, jokerRankOf(match.jokerLiterals)).some((canonical) => cards.length === canonical.length &&
+    unique.size === cards.length &&
+    canonical.every((card) => unique.has(card)));
 }
 
 // Returns the state a stored record replays to, or null when the record is invalid.
