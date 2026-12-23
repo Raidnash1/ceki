@@ -128,6 +128,7 @@ export type EngineError =
   | 'invalid_game'
   | 'bad_player_count'
   | 'invalid_deck'
+  | 'two_cannot_finish'
   | 'bad_match_index'
   | 'bad_starter'
   | 'match_not_ended'

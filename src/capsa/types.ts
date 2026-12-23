@@ -14,13 +14,15 @@ export interface CapsaTable {
 export type CapsaLogEntry =
   | { type: 'start'; seat: number }
   | { type: 'play'; seat: number; cards: CardId[] }
-  | { type: 'pass'; seat: number }
+  | { type: 'pass'; seat: number; auto?: boolean }
   | { type: 'banting'; seat: number; target: number; cards: CardId[] }
   | { type: 'counter'; seat: number; cards: CardId[] }
   | { type: 'skip'; seat: number }
   | { type: 'bomb'; seat: number; target: number; cards: CardId[] }
   | { type: 'reset'; seat: number }
-  | { type: 'finish'; seat: number };
+  | { type: 'finish'; seat: number }
+  // Pemain hanya punya kartu 2 yang tidak boleh diturunkan terakhir, dan sedang giliran membuka meja: ia keluar dari urutan.
+  | { type: 'stuck'; seat: number };
 
 export interface CapsaMatch {
   index: number;

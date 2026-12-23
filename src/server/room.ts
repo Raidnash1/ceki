@@ -15,7 +15,7 @@ const ENGINE_ERRORS = new Set([
   'invalid_card', 'invalid_combo', 'card_not_available', 'not_your_turn', 'wrong_phase', 'deck_empty',
   'too_early', 'unknown_target', 'no_jago', 'reel_needs_seri', 'lock_violated', 'card_not_in_hand',
   'no_card_to_discard', 'hand_not_grouped', 'too_deep', 'not_ceki', 'skip_wrong_phase', 'seat_not_released', 'already_seated',
-  'game_not_active', 'invalid_deck', 'bad_match_index', 'bad_player_count', 'invalid_event',
+  'game_not_active', 'invalid_deck', 'two_cannot_finish', 'bad_match_index', 'bad_player_count', 'invalid_event',
 ]);
 
 export function engineErrorCode(error: string): string {

@@ -12,7 +12,6 @@ import type { CapsaAction, CapsaEvent, CapsaLogEntry, CapsaMatch, CapsaMatchResu
 export const CAPSA_MIN_PLAYERS = 3;
 export const CAPSA_MAX_PLAYERS = 8;
 const HAND_SIZE = 13;
-const ENDING_POINTS = [4, 3, 2, 1];
 const BOMB_POINTS = 4;
 
 export type CapsaPackCount = 1 | 2;
@@ -116,8 +115,9 @@ function pointsFor(endReason: CapsaMatch['endReason'], order: readonly number[],
     points[bomb.victim] = -BOMB_POINTS;
     return points;
   }
+  // Urutan habis: pemain pertama mendapat jumlah pemain, lalu turun satu per urutan (3 pemain: 3/2/1; 4 pemain: 4/3/2/1).
   order.forEach((seat, index) => {
-    points[seat] = ENDING_POINTS[index] ?? 0;
+    points[seat] = seats.length - index;
   });
   return points;
 }
@@ -145,6 +145,10 @@ function checkPlay(match: CapsaMatch, seat: number, cards: readonly CardId[]): E
   if (new Set(cards).size !== cards.length) return { ok: false, error: 'invalid_combo' };
   const hand = match.hands[seat] ?? [];
   if (cards.some((card) => !hand.includes(card))) return { ok: false, error: 'card_not_in_hand' };
+  // Kartu 2 tidak boleh menjadi kartu terakhir yang menghabiskan tangan.
+  if (cards.length === hand.length && cards.some((card) => getCardDetails(card)?.rank === '2')) {
+    return { ok: false, error: 'two_cannot_finish' };
+  }
 
   const table = match.table;
   if (table === null) {
@@ -266,13 +270,13 @@ function applyPlay(state: CapsaState, seat: number, cards: CardId[]): EngineResu
   return { ok: true, value: { ...state, match: settled } };
 }
 
-function applyPass(state: CapsaState, seat: number): EngineResult<CapsaState> {
+function applyPass(state: CapsaState, seat: number, auto = false): EngineResult<CapsaState> {
   const match = state.match!;
   const seats = seatList(state);
   if (match.status !== 'running') return { ok: false, error: 'game_not_active' };
   if (seat !== match.turn) return { ok: false, error: 'not_your_turn' };
   if (match.table === null) return { ok: false, error: 'invalid_combo' };
-  const log: CapsaLogEntry[] = [...match.log, { type: 'pass', seat }];
+  const log: CapsaLogEntry[] = [...match.log, auto ? { type: 'pass', seat, auto: true } : { type: 'pass', seat }];
 
   // Pemain yang dibanting menolak membalas: ia dilewati giliran berikutnya, lalu giliran lanjut dari pembanting.
   if (match.counter !== null && match.counter.victim === seat) {
@@ -290,6 +294,48 @@ function applyPass(state: CapsaState, seat: number): EngineResult<CapsaState> {
   return { ok: true, value: { ...state, match: settleTurn({ ...match, passed, log }, seats, seat) } };
 }
 
+// Apakah pemain di giliran punya langkah sah: kombinasi apa pun dari tangannya yang lolos aturan meja.
+function hasLegalPlay(state: CapsaState, seat: number): boolean {
+  const match = state.match!;
+  const hand = match.hands[seat] ?? [];
+  for (let mask = 1; mask < 1 << hand.length; mask += 1) {
+    const subset = hand.filter((_, index) => (mask & (1 << index)) !== 0);
+    if (checkPlay(match, seat, subset).ok) return true;
+  }
+  return false;
+}
+
+// Setelah setiap langkah: giliran pemain yang tidak punya langkah sah di-pass otomatis, berulang sampai ada yang bisa bermain.
+// Dihitung dari state, jadi replay menghasilkan urutan yang sama.
+function settleAutoPasses(result: EngineResult<CapsaState>): EngineResult<CapsaState> {
+  if (!result.ok) return result;
+  let state = result.value;
+  const seats = seatList(state);
+  for (let guard = 0; guard < 64; guard += 1) {
+    const match = state.match;
+    if (match === null || match.status !== 'running') break;
+    const seat = match.turn;
+    if (hasLegalPlay(state, seat)) break;
+    if (match.table === null) {
+      // Memimpin meja tetapi hanya punya kartu 2 yang tidak boleh diturunkan terakhir: ia keluar dari urutan.
+      const finished = [...match.finished, seat];
+      const log: CapsaLogEntry[] = [...match.log, { type: 'stuck', seat }];
+      const remaining = seats.filter((candidate) => !finished.includes(candidate));
+      const stuckMatch: CapsaMatch = { ...match, finished, log };
+      if (remaining.length <= 1) {
+        state = finishMatch(state, { ...stuckMatch, turn: seat }, 'finished', [...finished, ...remaining], null);
+        break;
+      }
+      state = { ...state, match: settleTurn(stuckMatch, seats, seat) };
+      continue;
+    }
+    const passed = applyPass(state, seat, true);
+    if (!passed.ok) break;
+    state = passed.value;
+  }
+  return { ok: true, value: state };
+}
+
 export function applyCapsaEvent(state: CapsaState, event: CapsaEvent): EngineResult<CapsaState> {
   if (event.type === 'match_started') return startMatch(state, event);
   if (event.type === 'game_cancelled') {
@@ -297,8 +343,8 @@ export function applyCapsaEvent(state: CapsaState, event: CapsaEvent): EngineRes
     return { ok: true, value: { ...state, status: 'cancelled' } };
   }
   if (state.status !== 'active' || state.match === null) return { ok: false, error: 'game_not_active' };
-  if (event.type === 'played') return applyPlay(state, event.seat, event.cards);
-  if (event.type === 'passed') return applyPass(state, event.seat);
+  if (event.type === 'played') return settleAutoPasses(applyPlay(state, event.seat, event.cards));
+  if (event.type === 'passed') return settleAutoPasses(applyPass(state, event.seat));
   return { ok: false, error: 'invalid_event' };
 }
 

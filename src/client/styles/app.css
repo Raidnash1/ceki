@@ -3142,11 +3142,6 @@ button.game-deck-back {
 }
 
 .capsa-result__actions,
-.capsa-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
 
 .capsa-hand__head {
   display: flex;
@@ -3165,6 +3160,12 @@ button.game-deck-back {
   flex-wrap: wrap;
   gap: 0.35rem;
   margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.capsa-hand__item {
+  margin: 0;
 }
 
 .capsa-card {
@@ -3173,6 +3174,45 @@ button.game-deck-back {
   border-radius: 8px;
   background: none;
   transition: transform 0.1s ease;
+  /* Kartu bisa digeser di layar sentuh: browser tidak boleh menggulir saat jari di atas kartu. */
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.capsa-card:active {
+  cursor: grabbing;
+}
+
+.capsa-actionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: #f4f6f8;
+  border: 1px solid #dde2e8;
+}
+
+.capsa-actionbar__summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.capsa-actionbar__summary--invalid {
+  color: #b42318;
+}
+
+.capsa-actionbar__buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.capsa-actionbar__buttons .btn {
+  min-width: 110px;
 }
 
 .capsa-card--picked {
