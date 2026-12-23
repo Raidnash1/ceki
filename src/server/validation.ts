@@ -1,5 +1,6 @@
 import { MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, type GameMode } from '../shared/constants.js';
-import type { GameEvent, GamePlayer, GameRecord } from '../shared/types.js';
+import type { GameEvent, GameKind, GamePlayer, GameRecord } from '../shared/types.js';
+import type { CapsaAction, CapsaEvent, CapsaRecord } from '../capsa/types.js';
 import { isJokerCard, isValidJokerLiterals, parseCard, type CardId } from '../engine/cards.js';
 import type { PlayerAction } from '../engine/match.js';
 
@@ -11,12 +12,20 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
-// Body pembuatan room: { mode } opsional. Tanpa body atau tanpa mode berarti mode mudah.
-export function parseGameModeBody(value: unknown): GameMode | null {
-  if (value === undefined || value === null) return 'easy';
-  if (!isRecord(value) || !Object.keys(value).every((key) => key === 'mode')) return null;
-  if (value.mode === undefined) return 'easy';
-  return value.mode === 'easy' || value.mode === 'hard' ? value.mode : null;
+export interface CreateRoomOptions {
+  mode: GameMode;
+  game: GameKind;
+}
+
+// Body pembuatan room: { mode, game } opsional. Tanpa body berarti Ceki mode mudah.
+export function parseCreateRoomBody(value: unknown): CreateRoomOptions | null {
+  if (value === undefined || value === null) return { mode: 'easy', game: 'ceki' };
+  if (!isRecord(value) || !Object.keys(value).every((key) => key === 'mode' || key === 'game')) return null;
+  const mode = value.mode ?? 'easy';
+  if (mode !== 'easy' && mode !== 'hard') return null;
+  const game = value.game ?? 'ceki';
+  if (game !== 'ceki' && game !== 'capsa') return null;
+  return { mode, game };
 }
 
 export function normalizePlayerName(value: unknown): string | null {
@@ -154,4 +163,44 @@ export function parseGameRecord(value: unknown): GameRecord | null {
     players,
     events: value.events,
   };
+}
+
+export function parseCapsaAction(value: unknown): CapsaAction | null {
+  if (!isRecord(value) || typeof value.type !== 'string') return null;
+  if (value.type === 'pass') return hasOnlyKeys(value, ['type']) ? { type: 'pass' } : null;
+  if (value.type !== 'play' || !hasOnlyKeys(value, ['type', 'cards']) || !Array.isArray(value.cards)) return null;
+  const cards = value.cards.map(parseCardValue);
+  if (cards.some((card) => card === null)) return null;
+  return { type: 'play', cards: cards as CardId[] };
+}
+
+function hasValidAt(value: Record<string, unknown>): boolean {
+  return typeof value.at === 'string' && Number.isFinite(Date.parse(value.at));
+}
+
+function isCapsaEvent(value: unknown): value is CapsaEvent {
+  if (!isRecord(value) || typeof value.type !== 'string' || !hasValidAt(value)) return false;
+  switch (value.type) {
+    case 'match_started':
+      return hasOnlyKeys(value, ['type', 'at', 'matchIndex', 'deck']) &&
+        typeof value.matchIndex === 'number' && Number.isSafeInteger(value.matchIndex) && value.matchIndex > 0 &&
+        isCardArray(value.deck);
+    case 'played':
+      return hasOnlyKeys(value, ['type', 'at', 'seat', 'cards']) && isSeat(value.seat) && isCardArray(value.cards);
+    case 'passed':
+      return hasOnlyKeys(value, ['type', 'at', 'seat']) && isSeat(value.seat);
+    case 'game_cancelled':
+      return hasOnlyKeys(value, ['type', 'at']);
+    default:
+      return false;
+  }
+}
+
+export function parseCapsaRecord(value: unknown): CapsaRecord | null {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['schemaVersion', 'gameId', 'createdAt', 'players', 'events'])) return null;
+  if (value.schemaVersion !== 1 || typeof value.gameId !== 'string' || typeof value.createdAt !== 'string') return null;
+  if (!Array.isArray(value.players) || !Array.isArray(value.events)) return null;
+  if (!value.players.every((player, index) => isGamePlayer(player, index))) return null;
+  if (!value.events.every(isCapsaEvent)) return null;
+  return value as unknown as CapsaRecord;
 }

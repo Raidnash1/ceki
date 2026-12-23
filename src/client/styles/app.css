@@ -3050,3 +3050,165 @@ button.game-deck-back {
   align-self: flex-start;
   margin-bottom: 0.75rem;
 }
+
+/* Papan Capsa Banting */
+.capsa-board {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.capsa-header h2 {
+  margin-bottom: 0.25rem;
+}
+
+.capsa-status {
+  margin: 0;
+  color: #5b6470;
+}
+
+.capsa-table-area {
+  position: relative;
+  min-height: 440px;
+  border-radius: 12px;
+  background: #1f5d46;
+  color: #f7f5ef;
+  overflow: hidden;
+}
+
+.capsa-seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 150px;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.capsa-seat--turn {
+  box-shadow: 0 0 0 2px #ffd166;
+}
+
+.capsa-seat__name {
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capsa-seat__meta {
+  margin: 0;
+  opacity: 0.85;
+}
+
+.capsa-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(44%, 320px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.capsa-center__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-content: center;
+}
+
+.capsa-center__by,
+.capsa-center__kind,
+.capsa-center__counter {
+  margin: 0.25rem 0;
+}
+
+.capsa-result {
+  padding: 1rem;
+  border-radius: 12px;
+  background: #fff8e6;
+  border: 1px solid #f2d48a;
+}
+
+.capsa-result__order {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.capsa-result__actions,
+.capsa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.capsa-hand__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.capsa-hand__head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.capsa-hand__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+}
+
+.capsa-card {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  transition: transform 0.1s ease;
+}
+
+.capsa-card--picked {
+  border-color: #1f5d46;
+  transform: translateY(-10px);
+}
+
+.capsa-card:disabled {
+  opacity: 0.6;
+}
+
+.capsa-hint {
+  margin: 0.25rem 0;
+  color: #5b6470;
+  font-size: 0.9rem;
+}
+
+.capsa-error {
+  margin: 0.5rem 0 0;
+  color: #b42318;
+}
+
+.capsa-log ul {
+  max-height: 240px;
+  overflow-y: auto;
+  padding-left: 1.25rem;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .capsa-table-area {
+    min-height: 520px;
+  }
+
+  .capsa-seat {
+    width: 120px;
+    font-size: 0.75rem;
+  }
+}

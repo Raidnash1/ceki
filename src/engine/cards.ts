@@ -7,7 +7,10 @@ export type CardSuit = (typeof CARD_SUITS)[number];
 export const JOKER_IDS = ['J1', 'J2', 'J3', 'J4'] as const;
 export type JokerId = (typeof JOKER_IDS)[number];
 
-export type CardId = `${CardRank}${CardSuit}` | JokerId;
+// Kartu dari pack kedua (Capsa Banting dengan 5 pemain atau lebih). Kartunya sama dengan pack pertama, ID-nya dibedakan dengan akhiran ~2.
+export type SecondPackCardId = `${CardRank}${CardSuit}~2`;
+
+export type CardId = `${CardRank}${CardSuit}` | SecondPackCardId | JokerId;
 
 // Kartu biasa yang diwakili tiap joker pada satu match.
 export type JokerLiterals = Readonly<Record<JokerId, CardId>>;
@@ -62,7 +65,10 @@ const SUIT_SYMBOL: Readonly<Record<CardSuit, string>> = {
 };
 
 const CARD_DETAILS = new Map<string, CardDetails>(
-  CARD_SUITS.flatMap((suit) => CARD_RANKS.map((rank) => [`${rank}${suit}`, { rank, suit }] as const)),
+  CARD_SUITS.flatMap((suit) => CARD_RANKS.flatMap((rank) => [
+    [`${rank}${suit}`, { rank, suit }] as const,
+    [`${rank}${suit}~2`, { rank, suit }] as const,
+  ])),
 );
 
 export function parseCard(text: string): ParseCardResult {

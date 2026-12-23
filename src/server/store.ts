@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DEFAULT_RULES, ROOM_FILE_SCHEMA_VERSION, rulesForMode, type GameMode, type Rules } from '../shared/constants.js';
-import type { GameRecord, GameState } from '../shared/types.js';
+import type { GameKind, GameRecord, GameState } from '../shared/types.js';
+import { applyCapsaEvent, createCapsaState } from '../capsa/engine.js';
+import type { CapsaRecord, CapsaState } from '../capsa/types.js';
 import { acceptableDecks, jokerRankOf, type CardId } from '../engine/cards.js';
 import { reduceGame } from '../engine/reducer.js';
-import { isRecord, parseGameRecord } from './validation.js';
+import { isRecord, parseCapsaRecord, parseGameRecord } from './validation.js';
 
 // Room file: <dataDir>/rooms/<roomCode>.json. The game record is null when the room has no game.
 export interface StoredRoom {
@@ -15,11 +17,15 @@ export interface StoredRoom {
   createdAt: string;
   mode: GameMode;
   game: GameRecord | null;
+  // Jenis game room (room dari sebelum jenis game ada dianggap Ceki). Capsa memakai field capsa.
+  kind?: GameKind;
+  capsa?: CapsaRecord | null;
 }
 
 export interface LoadedRoom {
   room: StoredRoom;
   state: GameState | null;
+  capsaState: CapsaState | null;
 }
 
 interface StoreOptions {
@@ -50,6 +56,18 @@ function hasValidCardLocations(state: GameState, jokers: boolean): boolean {
 }
 
 // Returns the state a stored record replays to, or null when the record is invalid.
+export function replayCapsaRecord(record: CapsaRecord): CapsaState | null {
+  const initial = createCapsaState(record.players);
+  if (!initial.ok) return null;
+  let state = initial.value;
+  for (const event of record.events) {
+    const applied = applyCapsaEvent(state, event);
+    if (!applied.ok) return null;
+    state = applied.value;
+  }
+  return state;
+}
+
 export function replayGameRecord(record: GameRecord, rules: Readonly<Rules> = DEFAULT_RULES): GameState | null {
   const reduced = reduceGame(record, rules);
   if (!reduced.ok || !hasValidCardLocations(reduced.value, rules.jokers)) return null;
@@ -71,6 +89,14 @@ function parseStoredRoom(value: unknown, fileCode: string): StoredRoom | null {
     if (parsed === null) return null;
     game = parsed;
   }
+  const kind = value.kind ?? 'ceki';
+  if (kind !== 'ceki' && kind !== 'capsa') return null;
+  let capsa: CapsaRecord | null = null;
+  if (value.capsa !== undefined && value.capsa !== null) {
+    const parsed = parseCapsaRecord(value.capsa);
+    if (parsed === null) return null;
+    capsa = parsed;
+  }
   return {
     schemaVersion: ROOM_FILE_SCHEMA_VERSION,
     roomCode: fileCode,
@@ -78,6 +104,8 @@ function parseStoredRoom(value: unknown, fileCode: string): StoredRoom | null {
     createdAt: value.createdAt,
     mode,
     game,
+    kind,
+    capsa,
   };
 }
 
@@ -122,7 +150,13 @@ export class RoomStore {
         this.warn(`Room game does not replay; moved to ${corruptPath}.`);
         continue;
       }
-      loaded.push({ room, state });
+      const capsaState = room.capsa ? replayCapsaRecord(room.capsa) : null;
+      if (room.capsa && capsaState === null) {
+        const corruptPath = await this.quarantine(path, match[1]!);
+        this.warn(`Room capsa game does not replay; moved to ${corruptPath}.`);
+        continue;
+      }
+      loaded.push({ room, state, capsaState });
     }
     return loaded;
   }
@@ -140,7 +174,7 @@ export class RoomStore {
     }
   }
 
-  async archiveGame(record: GameRecord): Promise<void> {
+  async archiveGame(record: GameRecord | CapsaRecord): Promise<void> {
     await mkdir(this.archiveDir, { recursive: true });
     const path = join(this.archiveDir, `${record.gameId}.json`);
     if (await this.exists(path)) return;

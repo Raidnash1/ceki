@@ -248,4 +248,49 @@ export interface RoomSocial {
   sounds: BoardSound[];
 }
 
-export type ServerView = (GameView | LobbyView) & { social: RoomSocial; mode: GameMode };
+// Jenis game yang dipilih saat room dibuat. Ceki memakai GameView, Capsa Banting memakai CapsaView.
+export type GameKind = 'ceki' | 'capsa';
+
+export interface CapsaPublicPlayer {
+  seat: number;
+  playerId: string;
+  name: string;
+  connected: boolean;
+  handCount: number;
+  finishedRank: number | null;
+  total: number;
+  skipNext: boolean;
+  isTurn: boolean;
+}
+
+export interface CapsaTableView {
+  seat: number;
+  cards: CardId[];
+  kind: 'single' | 'pair' | 'triple' | 'quad' | 'seri' | 'fullhouse';
+  banting: boolean;
+}
+
+export type CapsaLogView = import('../capsa/types.js').CapsaLogEntry;
+
+export interface CapsaView {
+  phase: 'in_game';
+  variant: 'capsa';
+  viewer: { seat: number | null; playerId: string | null; isHost: boolean };
+  status: 'active' | 'cancelled';
+  players: CapsaPublicPlayer[];
+  hand: CardId[];
+  match: null | {
+    index: number;
+    status: 'running' | 'ended';
+    endReason: 'finished' | 'bomb' | null;
+    bomb: { bomber: number; victim: number } | null;
+    starter: number;
+    turn: number;
+    table: CapsaTableView | null;
+    counter: { victim: number; bomber: number } | null;
+    log: CapsaLogView[];
+  };
+  matches: import('../capsa/types.js').CapsaMatchResult[];
+}
+
+export type ServerView = (GameView | LobbyView | CapsaView) & { social: RoomSocial; mode: GameMode; gameKind: GameKind };

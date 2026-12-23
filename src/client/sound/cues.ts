@@ -9,6 +9,8 @@ export const IDLE_REMINDER_MS = 30_000;
 // A first view (page load, refresh, reconnect with no earlier view) never plays a sound.
 export function soundCues(previous: ServerView | null, next: ServerView): SoundCue[] {
   if (previous === null || previous.phase !== 'in_game' || next.phase !== 'in_game') return [];
+  // Capsa Banting belum punya suara sendiri.
+  if ('variant' in previous || 'variant' in next) return [];
   const cues: SoundCue[] = [];
   const nextMatch = next.match;
   const seat = next.viewer.seat;
