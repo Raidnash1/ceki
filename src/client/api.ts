@@ -1,3 +1,4 @@
+import type { GameKind } from '../shared/types.js';
 import type { GameMode } from '../shared/constants.js';
 export class ApiError extends Error {
   readonly code: string;
@@ -59,12 +60,12 @@ export interface CreatedRoom {
   hostKey: string;
 }
 
-export async function createRoom(mode: GameMode): Promise<CreatedRoom> {
+export async function createRoom(mode: GameMode, game: GameKind = 'ceki'): Promise<CreatedRoom> {
   const response = await fetch('/api/rooms', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify({ mode, game }),
   });
   if (!response.ok) throw await errorFrom(response);
   const body: unknown = await response.json();

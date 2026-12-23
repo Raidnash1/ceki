@@ -372,7 +372,7 @@ describe('HTTP server', () => {
     if (response.body === null) throw new Error('Expected an SSE response body.');
     const stream = new SseViewReader(response.body.getReader());
     const initialView = await stream.next();
-    if (initialView.phase !== 'in_game') throw new Error('Expected a recovered game view.');
+    if (initialView.phase !== 'in_game' || 'variant' in initialView) throw new Error('Expected a recovered game view.');
     expect(initialView.match?.deckCount).toBe(recovered?.state.currentMatch?.deck.length);
     expect(initialView.players[0]?.connected).toBe(true);
     expect(initialView.players[1]?.connected).toBe(false);
@@ -389,7 +389,7 @@ describe('HTTP server', () => {
     const draw = await post(recoveredApp, '/api/game/action', PLAYER_SESSIONS[1]!, { type: 'draw_deck' });
     expect(draw.statusCode).toBe(200);
     const updatedView = await stream.next();
-    if (updatedView.phase !== 'in_game') throw new Error('Expected the game view to remain active.');
+    if (updatedView.phase !== 'in_game' || 'variant' in updatedView) throw new Error('Expected the game view to remain active.');
     expect(updatedView.match?.deckCount).toBe((initialView.match?.deckCount ?? 0) - 1);
 
     await stream.cancel();

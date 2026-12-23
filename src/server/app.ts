@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { APP_NAME, BODY_LIMIT_BYTES, DEFAULT_PORT, MAX_PLAYERS, MIN_PLAYERS, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from '../shared/constants.js';
-import { parseGameModeBody } from './validation.js';
+import { parseCapsaAction, parseCreateRoomBody } from './validation.js';
+import { CAPSA_PLAYERS, applyCapsaEvent, createCapsaEvent, createCapsaState } from '../capsa/engine.js';
+import type { CapsaEvent, CapsaRecord } from '../capsa/types.js';
 import type { Rules } from '../shared/constants.js';
 import type { GameEvent, GamePlayer } from '../shared/types.js';
 import { buildDeck, jokerRankOf, randomJokerLiterals, type CardId, type CardRank, type JokerLiterals } from '../engine/cards.js';
@@ -219,9 +221,9 @@ export function createApp(options: AppOptions = {}) {
 
   app.post('/api/rooms', async (request, reply) => {
     const sessionId = getSessionId(request, reply);
-    const mode = parseGameModeBody(request.body);
-    if (mode === null) return sendError(reply, 'bad_request');
-    const created = await registry.create(mode);
+    const options = parseCreateRoomBody(request.body);
+    if (options === null) return sendError(reply, 'bad_request');
+    const created = await registry.create(options.mode, options.game);
     created.room.host.assign(sessionId);
     created.room.publish();
     return reply.code(200).send({ roomCode: created.roomCode, hostKey: created.hostKey });
@@ -355,6 +357,17 @@ export function createApp(options: AppOptions = {}) {
       sessionId: playerSessionId,
       name,
     }));
+    if (room.kind === 'capsa') {
+      if (players.length !== CAPSA_PLAYERS) return sendError(reply, 'bad_player_count');
+      const capsaInitial = createCapsaState(players);
+      if (!capsaInitial.ok) return sendError(reply, engineErrorCode(capsaInitial.error));
+      const capsaEvent: CapsaEvent = { type: 'match_started', matchIndex: 1, deck: deckFactory(false, '8'), at: makeEventTime() };
+      const capsaApplied = applyCapsaEvent(capsaInitial.value, capsaEvent);
+      if (!capsaApplied.ok) return sendError(reply, engineErrorCode(capsaApplied.error));
+      const record: CapsaRecord = { schemaVersion: 1, gameId: gameId(), createdAt: makeEventTime(), players, events: [capsaEvent] };
+      await room.startCapsa(record, capsaApplied.value);
+      return sendSuccess(reply);
+    }
     const initial = createInitialGameState(players, room.rules);
     if (!initial.ok) return sendError(reply, engineErrorCode(initial.error));
     const event: GameEvent = {
@@ -377,6 +390,18 @@ export function createApp(options: AppOptions = {}) {
   }));
 
   app.post<RoomParams>('/api/rooms/:code/game/action', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (room.kind === 'capsa') {
+      const capsaState = room.currentCapsaState;
+      if (capsaState === null) return sendError(reply, 'no_game');
+      const capsaSeat = capsaState.seats.find((candidate) => candidate.sessionId === sessionId);
+      if (capsaSeat === undefined) return sendError(reply, 'not_in_lobby');
+      const capsaAction = parseCapsaAction(request.body);
+      if (capsaAction === null) return sendError(reply, 'bad_request');
+      const capsaEvent = createCapsaEvent(capsaState, capsaSeat.seat, capsaAction, makeEventTime());
+      if (!capsaEvent.ok) return sendError(reply, engineErrorCode(capsaEvent.error));
+      const capsaError = await room.commitCapsa(capsaEvent.value);
+      return capsaError === null ? sendSuccess(reply) : sendError(reply, capsaError);
+    }
     const state = room.currentState;
     if (state === null) return sendError(reply, 'no_game');
     const seat = state.seats.find((candidate) => candidate.sessionId === sessionId && !candidate.released);
@@ -391,6 +416,16 @@ export function createApp(options: AppOptions = {}) {
 
   app.post<RoomParams>('/api/rooms/:code/game/next-match', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    if (room.kind === 'capsa') {
+      const capsaState = room.currentCapsaState;
+      const capsaMatch = capsaState?.match ?? null;
+      if (capsaState === null || capsaState.status !== 'active' || capsaMatch === null || capsaMatch.status !== 'ended') {
+        return sendError(reply, 'bad_request');
+      }
+      const next: CapsaEvent = { type: 'match_started', matchIndex: capsaMatch.index + 1, deck: deckFactory(false, '8'), at: makeEventTime() };
+      const nextError = await room.commitCapsa(next);
+      return nextError === null ? sendSuccess(reply) : sendError(reply, nextError);
+    }
     const state = room.currentState;
     if (state === null || state.status !== 'active') return sendError(reply, 'no_game');
     const match = state.currentMatch;
@@ -407,6 +442,7 @@ export function createApp(options: AppOptions = {}) {
   }));
 
   app.post<RoomParams>('/api/rooms/:code/host/skip', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (room.kind === 'capsa') return sendError(reply, 'bad_request');
     if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
     const state = room.currentState;
     if (state === null || state.status !== 'active' || state.currentMatch === null) return sendError(reply, 'no_game');
@@ -418,6 +454,7 @@ export function createApp(options: AppOptions = {}) {
   }));
 
   app.post<RoomParams>('/api/rooms/:code/host/release-seat', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (room.kind === 'capsa') return sendError(reply, 'bad_request');
     if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['seat']) || !validSeat(body.seat)) return sendError(reply, 'bad_request');
@@ -431,6 +468,7 @@ export function createApp(options: AppOptions = {}) {
   }));
 
   app.post<RoomParams>('/api/rooms/:code/game/claim-seat', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
+    if (room.kind === 'capsa') return sendError(reply, 'bad_request');
     const body = request.body;
     if (!isBody(body) || !hasOnlyKeys(body, ['seat']) || !validSeat(body.seat)) return sendError(reply, 'bad_request');
     const state = room.currentState;
@@ -445,6 +483,11 @@ export function createApp(options: AppOptions = {}) {
 
   app.post<RoomParams>('/api/rooms/:code/host/cancel', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    if (room.kind === 'capsa') {
+      if (room.currentCapsaState?.status !== 'active') return sendError(reply, 'no_game');
+      const capsaCancelError = await room.commitCapsa({ type: 'game_cancelled', at: makeEventTime() });
+      return capsaCancelError === null ? sendSuccess(reply) : sendError(reply, capsaCancelError);
+    }
     const state = room.currentState;
     if (state === null || state.status !== 'active') return sendError(reply, 'no_game');
     const error = await room.commit({ type: 'game_cancelled', at: makeEventTime() });
@@ -453,6 +496,19 @@ export function createApp(options: AppOptions = {}) {
 
   app.post<RoomParams>('/api/rooms/:code/game/back-to-lobby', async (request, reply) => inRoom(request, reply, async (room, sessionId) => {
     if (!room.host.isHost(sessionId)) return sendError(reply, 'not_host');
+    if (room.kind === 'capsa') {
+      const capsaState = room.currentCapsaState;
+      if (capsaState === null) return sendError(reply, 'no_game');
+      const matchEnded = capsaState.match?.status === 'ended';
+      if (capsaState.status === 'active' && !matchEnded) return sendError(reply, 'bad_request');
+      await room.returnToLobby(capsaState.seats.map(({ seat, playerId, sessionId: playerSessionId, name }) => ({
+        seat,
+        playerId,
+        sessionId: playerSessionId,
+        name,
+      })));
+      return sendSuccess(reply);
+    }
     const state = room.currentState;
     if (state === null) return sendError(reply, 'no_game');
     if (state.status === 'active') return sendError(reply, 'bad_request');

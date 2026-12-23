@@ -1,5 +1,8 @@
 import { rulesForMode, type GameMode, type Rules } from '../shared/constants.js';
-import type { GameEvent, GamePlayer, GameRecord, GameState, ServerView } from '../shared/types.js';
+import type { GameEvent, GameKind, GamePlayer, GameRecord, GameState, ServerView } from '../shared/types.js';
+import { applyCapsaEvent } from '../capsa/engine.js';
+import { buildCapsaView } from '../capsa/views.js';
+import type { CapsaEvent, CapsaRecord, CapsaState } from '../capsa/types.js';
 import { applyGameEvent } from '../engine/match.js';
 import { buildView } from '../engine/views.js';
 import { HostAuthority } from './host.js';
@@ -12,6 +15,7 @@ const ENGINE_ERRORS = new Set([
   'invalid_card', 'invalid_combo', 'card_not_available', 'not_your_turn', 'wrong_phase', 'deck_empty',
   'too_early', 'unknown_target', 'no_jago', 'reel_needs_seri', 'lock_violated', 'card_not_in_hand',
   'no_card_to_discard', 'hand_not_grouped', 'too_deep', 'not_ceki', 'skip_wrong_phase', 'seat_not_released', 'already_seated',
+  'game_not_active', 'invalid_deck', 'bad_match_index', 'bad_player_count', 'invalid_event',
 ]);
 
 export function engineErrorCode(error: string): string {
@@ -30,6 +34,11 @@ export interface RoomGame {
   state: GameState;
 }
 
+export interface CapsaRoomGame {
+  record: CapsaRecord;
+  state: CapsaState;
+}
+
 // One room: its lobby, its game (if any), its host and its SSE connections.
 // Everything here lives in memory except the game record, which is persisted in the room file.
 export class Room {
@@ -41,6 +50,8 @@ export class Room {
   readonly rules: Readonly<Rules>;
   private record: GameRecord | null;
   private state: GameState | null;
+  private capsaRecord: CapsaRecord | null;
+  private capsaState: CapsaState | null;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(
@@ -50,10 +61,14 @@ export class Room {
     readonly mode: GameMode,
     private readonly deps: RoomDeps,
     game: RoomGame | null,
+    readonly kind: GameKind = 'ceki',
+    capsa: CapsaRoomGame | null = null,
   ) {
     this.rules = deps.rules ?? rulesForMode(mode);
     this.record = game?.record ?? null;
     this.state = game?.state ?? null;
+    this.capsaRecord = capsa?.record ?? null;
+    this.capsaState = capsa?.state ?? null;
     this.host = new HostAuthority(hostKeyHash);
     this.lobby = new LobbyManager({
       now: () => deps.now().getTime(),
@@ -64,7 +79,7 @@ export class Room {
       getView: (sessionId) => this.viewFor(sessionId),
       onConnectionChange: (sessionId, connected) => this.lobby.setConnected(sessionId, connected),
     });
-    if (this.state !== null) this.lobby.startGame();
+    if (this.state !== null || this.capsaState !== null) this.lobby.startGame();
   }
 
   get currentRecord(): GameRecord | null {
@@ -75,6 +90,10 @@ export class Room {
     return this.state;
   }
 
+  get currentCapsaState(): CapsaState | null {
+    return this.capsaState;
+  }
+
   snapshot(): StoredRoom {
     return {
       schemaVersion: 2,
@@ -83,6 +102,8 @@ export class Room {
       createdAt: this.createdAt,
       mode: this.mode,
       game: this.record,
+      kind: this.kind,
+      capsa: this.capsaRecord,
     };
   }
 
@@ -92,6 +113,20 @@ export class Room {
 
   viewFor(sessionId: string): ServerView {
     const social = this.chat.snapshot();
+    const gameKind = this.kind;
+    if (this.capsaState !== null) {
+      return {
+        ...buildCapsaView({
+          state: this.capsaState,
+          sessionId,
+          hostSessionId: this.host.sessionId,
+          connectedSessionIds: this.hub.connectedSessionIds(),
+        }),
+        social,
+        mode: this.mode,
+        gameKind,
+      };
+    }
     if (this.state !== null) {
       return {
         ...buildView({
@@ -102,6 +137,7 @@ export class Room {
         }),
         social,
         mode: this.mode,
+        gameKind,
       };
     }
     return {
@@ -113,6 +149,7 @@ export class Room {
       }),
       social,
       mode: this.mode,
+      gameKind,
     };
   }
 
@@ -120,7 +157,8 @@ export class Room {
   displayNameFor(sessionId: string): string | null {
     const lobbyPlayer = this.lobby.findBySession(sessionId);
     if (lobbyPlayer !== undefined) return lobbyPlayer.name;
-    return this.state?.seats.find((seat) => seat.sessionId === sessionId)?.name ?? null;
+    const capsaSeat = this.capsaState?.seats.find((seat) => seat.sessionId === sessionId);
+    return this.state?.seats.find((seat) => seat.sessionId === sessionId)?.name ?? capsaSeat?.name ?? null;
   }
 
   enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -147,6 +185,28 @@ export class Room {
     return null;
   }
 
+  // Capsa: event dicatat ke file room dulu, baru memori berubah (sama seperti Ceki).
+  async commitCapsa(event: CapsaEvent): Promise<string | null> {
+    if (this.capsaRecord === null || this.capsaState === null) return 'no_game';
+    const applied = applyCapsaEvent(this.capsaState, event);
+    if (!applied.ok) return engineErrorCode(applied.error);
+    const nextRecord: CapsaRecord = { ...this.capsaRecord, events: [...this.capsaRecord.events, event] };
+    await this.deps.store.writeRoom({ ...this.snapshot(), capsa: nextRecord });
+    this.capsaRecord = nextRecord;
+    this.capsaState = applied.value;
+    if (this.capsaState.status === 'cancelled') await this.deps.store.archiveGame(nextRecord);
+    this.publish();
+    return null;
+  }
+
+  async startCapsa(record: CapsaRecord, state: CapsaState): Promise<void> {
+    await this.deps.store.writeRoom({ ...this.snapshot(), capsa: record });
+    this.capsaRecord = record;
+    this.capsaState = state;
+    this.lobby.startGame();
+    this.publish();
+  }
+
   async startGame(record: GameRecord, state: GameState): Promise<void> {
     await this.deps.store.writeRoom({ ...this.snapshot(), game: record });
     this.record = record;
@@ -157,9 +217,12 @@ export class Room {
 
   async returnToLobby(players: readonly GamePlayer[]): Promise<void> {
     if (this.record !== null) await this.deps.store.archiveGame(this.record);
-    await this.deps.store.writeRoom({ ...this.snapshot(), game: null });
+    if (this.capsaRecord !== null) await this.deps.store.archiveGame(this.capsaRecord);
+    await this.deps.store.writeRoom({ ...this.snapshot(), game: null, capsa: null });
     this.record = null;
     this.state = null;
+    this.capsaRecord = null;
+    this.capsaState = null;
     this.kickNotices.clear();
     this.lobby.returnToLobby(players, this.hub.connectedSessionIds());
     this.publish();

@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, NAME_MAX } from '../../shared/constants.js';
-import type { LobbyView, PublicLobbyPlayerView } from '../../shared/types.js';
+import { CAPSA_PLAYERS } from '../../capsa/engine.js';
+import type { GameKind, LobbyView, PublicLobbyPlayerView } from '../../shared/types.js';
 import { ApiError, post } from '../api.js';
 import { id, messageForErrorCode } from '../i18n/id.js';
 
 interface LobbyProps {
   view: LobbyView;
+  gameKind?: GameKind;
 }
 
 interface ActionError {
@@ -17,16 +19,18 @@ function playerInitial(name: string): string {
   return Array.from(name.trim())[0]?.toLocaleUpperCase('id-ID') ?? '?';
 }
 
-export function Lobby({ view }: LobbyProps) {
+export function Lobby({ view, gameKind = 'ceki' }: LobbyProps) {
+  const minPlayers = gameKind === 'capsa' ? CAPSA_PLAYERS : MIN_PLAYERS;
+  const maxPlayers = gameKind === 'capsa' ? CAPSA_PLAYERS : MAX_PLAYERS;
   const [name, setName] = useState('');
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ActionError | null>(null);
   const ownPlayer = view.players.find((player) => player.playerId === view.viewer.playerId);
   const isHost = view.viewer.isHost;
   const allReady = view.players.length > 0 && view.players.every((player) => player.ready);
-  const canStart = view.players.length >= MIN_PLAYERS && view.players.length <= MAX_PLAYERS && allReady;
-  const startHint = view.players.length < MIN_PLAYERS
-    ? id.lobby.morePlayers
+  const canStart = view.players.length >= minPlayers && view.players.length <= maxPlayers && allReady;
+  const startHint = view.players.length < minPlayers
+    ? (gameKind === 'capsa' ? id.lobby.capsaPlayers : id.lobby.morePlayers)
     : allReady ? id.lobby.everyoneReady : id.lobby.waitForReady;
   const hostControls = isHost ? (
     <div className="host-controls">
@@ -93,7 +97,7 @@ export function Lobby({ view }: LobbyProps) {
             <h2>{id.lobby.playersTitle}</h2>
           </div>
           <span className="player-count" aria-live="polite">
-            {id.lobby.playerCount(view.players.length, MAX_PLAYERS)}
+            {id.lobby.playerCount(view.players.length, maxPlayers)}
           </span>
         </div>
         {view.players.length === 0 ? (

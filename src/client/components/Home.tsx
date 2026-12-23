@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { GAME_MODES, type GameMode } from '../../shared/constants.js';
+import type { GameKind } from '../../shared/types.js';
 import { ApiError, createRoom, roomExists } from '../api.js';
 import { saveHostUrl } from '../hostUrl.js';
 import { messageForErrorCode, id } from '../i18n/id.js';
@@ -21,6 +22,7 @@ export function Home() {
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<GameMode>('easy');
+  const [game, setGame] = useState<GameKind>('ceki');
   const [recent, setRecent] = useState<RecentRoom[]>(readRecentRooms);
 
   // Room yang sudah tidak ada di server dibuang dari daftar.
@@ -44,7 +46,7 @@ export function Home() {
     setBusy('create');
     setError(null);
     try {
-      const room = await createRoom(mode);
+      const room = await createRoom(mode, game);
       saveHostUrl(room.roomCode, `${window.location.origin}/r/${room.roomCode}?host=${room.hostKey}`);
       try {
         rememberRoom(window.localStorage, room.roomCode, 'host');
@@ -133,6 +135,22 @@ export function Home() {
           <p className="section-kicker">{id.home.createTitle}</p>
           <p className="panel-description">{id.home.createDescription}</p>
           <fieldset className="mode-choice" disabled={busy !== null}>
+            <legend>{id.home.gameLegend}</legend>
+            {(['ceki', 'capsa'] as const).map((option) => (
+              <label key={option} className="mode-option">
+                <input
+                  type="radio"
+                  name="game-kind"
+                  value={option}
+                  checked={game === option}
+                  onChange={() => setGame(option)}
+                />
+                <span><strong>{id.home.gameNames[option]}</strong> {id.home.gameHelp[option]}</span>
+              </label>
+            ))}
+          </fieldset>
+          {game === 'ceki' && (
+          <fieldset className="mode-choice" disabled={busy !== null}>
             <legend>{id.home.modeLegend}</legend>
             {GAME_MODES.map((option) => (
               <label key={option} className="mode-option">
@@ -147,6 +165,7 @@ export function Home() {
               </label>
             ))}
           </fieldset>
+          )}
           <button
             className="button button--primary"
             type="button"

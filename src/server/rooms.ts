@@ -1,8 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { LEGACY_ROOM_CODE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../shared/constants.js';
 import type { GameMode, Rules } from '../shared/constants.js';
+import type { GameKind } from '../shared/types.js';
 import { createHostKey, hashHostKey } from './host.js';
-import { Room, type RoomDeps } from './room.js';
+import { Room, type CapsaRoomGame, type RoomDeps } from './room.js';
 import { replayGameRecord, type RoomStore } from './store.js';
 
 export interface RegistryOptions {
@@ -52,14 +53,29 @@ export class RoomRegistry {
 
   // Restores rooms from disk. A game that already ended is archived and the room keeps no game.
   async load(): Promise<void> {
-    for (const { room, state } of await this.store.loadRooms()) {
+    for (const { room, state, capsaState } of await this.store.loadRooms()) {
       let game = room.game !== null && state !== null ? { record: room.game, state } : null;
       if (game !== null && isFinal(game.state.status)) {
         await this.store.archiveGame(game.record);
         await this.store.writeRoom({ ...room, game: null });
         game = null;
       }
-      this.rooms.set(room.roomCode, new Room(room.roomCode, room.hostKeyHash, room.createdAt, room.mode, this.deps, game));
+      let capsa: CapsaRoomGame | null = room.capsa && capsaState !== null ? { record: room.capsa, state: capsaState } : null;
+      if (capsa !== null && capsa.state.status !== 'active') {
+        await this.store.archiveGame(capsa.record);
+        await this.store.writeRoom({ ...room, capsa: null });
+        capsa = null;
+      }
+      this.rooms.set(room.roomCode, new Room(
+        room.roomCode,
+        room.hostKeyHash,
+        room.createdAt,
+        room.mode,
+        this.deps,
+        game,
+        room.kind ?? 'ceki',
+        capsa,
+      ));
     }
   }
 
@@ -82,12 +98,12 @@ export class RoomRegistry {
     onHostKey(key);
   }
 
-  async create(mode: GameMode = 'easy'): Promise<{ roomCode: string; hostKey: string; room: Room }> {
+  async create(mode: GameMode = 'easy', kind: GameKind = 'ceki'): Promise<{ roomCode: string; hostKey: string; room: Room }> {
     const nextCode = this.options.roomCode ?? randomRoomCode;
     let code = nextCode();
     while (this.rooms.has(code) || code === LEGACY_ROOM_CODE) code = nextCode();
     const hostKey = (this.options.hostKey ?? createHostKey)();
-    const room = new Room(code, hashHostKey(hostKey), this.deps.now().toISOString(), mode, this.deps, null);
+    const room = new Room(code, hashHostKey(hostKey), this.deps.now().toISOString(), mode, this.deps, null, kind);
     await this.store.writeRoom(room.snapshot());
     this.rooms.set(code, room);
     return { roomCode: code, hostKey, room };

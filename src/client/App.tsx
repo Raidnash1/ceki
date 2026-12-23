@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CapsaTable } from './components/CapsaTable.js';
 import { GameTable } from './components/GameTable.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import { Home } from './components/Home.js';
@@ -167,7 +168,7 @@ function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCod
               </div>
             </section>
             <a className="button button--quiet lobby-back" href="/">{id.lobby.backToRooms}</a>
-            <Lobby view={view} />
+            <Lobby view={view} gameKind={view.gameKind} />
           </>
         ) : (
           <>
@@ -177,7 +178,9 @@ function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCod
                 <p className="field-help">{id.room.spectatorDescription}</p>
               </section>
             )}
-            <GameTable view={view} jokerMode={view.mode === 'hard'} />
+            {'variant' in view
+              ? <CapsaTable view={view} />
+              : <GameTable view={view} jokerMode={view.mode === 'hard'} />}
           </>
         )}
       </div>
