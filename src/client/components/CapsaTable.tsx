@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import type { CardId } from '../../engine/cards.js';
 import {
   capsaRankIndex,
@@ -63,9 +63,17 @@ export function CapsaTable({ view }: CapsaTableProps) {
   const playEnabled = canAct && play !== null && !pending;
   const passEnabled = canAct && hasTable && !pending;
 
-  // Posisi kursi relatif terhadap pemain: 0 = kamu (bawah), 1 = kanan, 2 = atas, 3 = kiri.
+  // Posisi kursi relatif terhadap pemain: slot 0 = kamu (bawah), lalu searah jarum jam mengelilingi meja.
   const base = viewerSeat ?? 0;
-  const seatSlot = (seat: number): number => (seat - base + view.players.length) % view.players.length;
+  const seatCount = view.players.length;
+  const seatSlot = (seat: number): number => (seat - base + seatCount) % seatCount;
+  const seatPosition = (slot: number): CSSProperties => {
+    const angle = Math.PI / 2 + (2 * Math.PI * slot) / seatCount;
+    return {
+      left: `${50 + 42 * Math.cos(angle)}%`,
+      top: `${50 + 36 * Math.sin(angle)}%`,
+    };
+  };
 
   function toggleCard(card: CardId): void {
     setSelection((current) => (current.includes(card) ? current.filter((item) => item !== card) : [...current, card]));
@@ -128,7 +136,8 @@ export function CapsaTable({ view }: CapsaTableProps) {
         {view.players.map((player) => (
           <div
             key={player.seat}
-            className={`capsa-seat capsa-seat--${seatSlot(player.seat)}${player.isTurn ? ' capsa-seat--turn' : ''}`}
+            className={`capsa-seat${player.isTurn ? ' capsa-seat--turn' : ''}`}
+            style={seatPosition(seatSlot(player.seat))}
           >
             <p className="capsa-seat__name">
               {player.name}

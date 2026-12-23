@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { APP_NAME, BODY_LIMIT_BYTES, DEFAULT_PORT, MAX_PLAYERS, MIN_PLAYERS, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from '../shared/constants.js';
 import { parseCapsaAction, parseCreateRoomBody } from './validation.js';
-import { CAPSA_PLAYERS, applyCapsaEvent, createCapsaEvent, createCapsaState } from '../capsa/engine.js';
+import { CAPSA_MAX_PLAYERS, CAPSA_MIN_PLAYERS, applyCapsaEvent, buildCapsaDeck, capsaPackCount, createCapsaEvent, createCapsaState } from '../capsa/engine.js';
 import type { CapsaEvent, CapsaRecord } from '../capsa/types.js';
 import type { Rules } from '../shared/constants.js';
 import type { GameEvent, GamePlayer } from '../shared/types.js';
@@ -68,13 +68,20 @@ async function readClientFile(filePath: string): Promise<Buffer | null> {
   }
 }
 
-function shuffledDeck(jokers: boolean, jokerRank: CardRank = '8'): CardId[] {
-  const deck = buildDeck(jokers, jokerRank);
+function shuffleCards(deck: CardId[]): CardId[] {
   for (let index = deck.length - 1; index > 0; index -= 1) {
     const target = randomInt(index + 1);
     [deck[index], deck[target]] = [deck[target]!, deck[index]!];
   }
   return deck;
+}
+
+function shuffledDeck(jokers: boolean, jokerRank: CardRank = '8'): CardId[] {
+  return shuffleCards(buildDeck(jokers, jokerRank));
+}
+
+function shuffledCapsaDeck(playerCount: number): CardId[] {
+  return shuffleCards(buildCapsaDeck(capsaPackCount(playerCount)));
 }
 
 function sessionFromCookie(cookieHeader: string | string[] | undefined): string | null {
@@ -358,10 +365,10 @@ export function createApp(options: AppOptions = {}) {
       name,
     }));
     if (room.kind === 'capsa') {
-      if (players.length !== CAPSA_PLAYERS) return sendError(reply, 'bad_player_count');
+      if (players.length < CAPSA_MIN_PLAYERS || players.length > CAPSA_MAX_PLAYERS) return sendError(reply, 'bad_player_count');
       const capsaInitial = createCapsaState(players);
       if (!capsaInitial.ok) return sendError(reply, engineErrorCode(capsaInitial.error));
-      const capsaEvent: CapsaEvent = { type: 'match_started', matchIndex: 1, deck: deckFactory(false, '8'), at: makeEventTime() };
+      const capsaEvent: CapsaEvent = { type: 'match_started', matchIndex: 1, deck: shuffledCapsaDeck(players.length), at: makeEventTime() };
       const capsaApplied = applyCapsaEvent(capsaInitial.value, capsaEvent);
       if (!capsaApplied.ok) return sendError(reply, engineErrorCode(capsaApplied.error));
       const record: CapsaRecord = { schemaVersion: 1, gameId: gameId(), createdAt: makeEventTime(), players, events: [capsaEvent] };
@@ -422,7 +429,7 @@ export function createApp(options: AppOptions = {}) {
       if (capsaState === null || capsaState.status !== 'active' || capsaMatch === null || capsaMatch.status !== 'ended') {
         return sendError(reply, 'bad_request');
       }
-      const next: CapsaEvent = { type: 'match_started', matchIndex: capsaMatch.index + 1, deck: deckFactory(false, '8'), at: makeEventTime() };
+      const next: CapsaEvent = { type: 'match_started', matchIndex: capsaMatch.index + 1, deck: shuffledCapsaDeck(capsaState.seats.length), at: makeEventTime() };
       const nextError = await room.commitCapsa(next);
       return nextError === null ? sendSuccess(reply) : sendError(reply, nextError);
     }

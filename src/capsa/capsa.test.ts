@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildDeck, parseCard, type CardId } from '../engine/cards.js';
-import { applyCapsaEvent, createCapsaEvent, createCapsaState } from './engine.js';
+import { applyCapsaEvent, buildCapsaDeck, capsaPackCount, createCapsaEvent, createCapsaState } from './engine.js';
 import { classifyCapsa, fullHouseRanks } from './combos.js';
 import type { CapsaState } from './types.js';
 
@@ -205,5 +205,61 @@ describe('pembagian kartu', () => {
     if (!next.ok) throw new Error(next.error);
     expect(next.value.match!.starter).toBe(0);
     expect(next.value.match!.hands[0]!.some((card) => card.startsWith('3'))).toBe(true);
+  });
+});
+
+function playersOf(count: number) {
+  return Array.from({ length: count }, (_, seat) => ({ seat, playerId: `p${seat}`.padEnd(8, '0'), sessionId: String(seat).padStart(32, '0'), name: `P${seat}` }));
+}
+
+describe('jumlah pemain dan pack kartu', () => {
+  it('3 sampai 8 pemain diterima; 2 dan 9 ditolak', () => {
+    expect(createCapsaState(playersOf(2)).ok).toBe(false);
+    expect(createCapsaState(playersOf(3)).ok).toBe(true);
+    expect(createCapsaState(playersOf(8)).ok).toBe(true);
+    expect(createCapsaState(playersOf(9)).ok).toBe(false);
+  });
+
+  it('3–4 pemain memakai satu pack, 5–8 pemain memakai dua pack', () => {
+    expect(capsaPackCount(3)).toBe(1);
+    expect(capsaPackCount(4)).toBe(1);
+    expect(capsaPackCount(5)).toBe(2);
+    expect(capsaPackCount(8)).toBe(2);
+    expect(buildCapsaDeck(1)).toHaveLength(52);
+    expect(buildCapsaDeck(2)).toHaveLength(104);
+    expect(new Set(buildCapsaDeck(2)).size).toBe(104);
+  });
+
+  it('3 pemain: tiap pemain dapat 13 kartu dan kartu 3 disingkirkan di match 1', () => {
+    const base = createCapsaState(playersOf(3));
+    if (!base.ok) throw new Error('state');
+    const deck = buildCapsaDeck(1);
+    const applied = applyCapsaEvent(base.value, { type: 'match_started', matchIndex: 1, deck, at: AT });
+    if (!applied.ok) throw new Error(applied.error);
+    for (let seat = 0; seat < 3; seat += 1) {
+      const dealt = deck.slice(seat * 13, seat * 13 + 13);
+      const threes = dealt.filter((card) => card.startsWith('3')).length;
+      expect(applied.value.match!.hands[seat]).toHaveLength(13 - threes);
+    }
+  });
+
+  it('8 pemain dengan dua pack diterima; deck satu pack untuk 8 pemain ditolak', () => {
+    const base = createCapsaState(playersOf(8));
+    if (!base.ok) throw new Error('state');
+    const ok = applyCapsaEvent(base.value, { type: 'match_started', matchIndex: 1, deck: buildCapsaDeck(2), at: AT });
+    expect(ok.ok).toBe(true);
+    const bad = applyCapsaEvent(base.value, { type: 'match_started', matchIndex: 1, deck: buildCapsaDeck(1), at: AT });
+    expect(bad).toEqual({ ok: false, error: 'invalid_deck' });
+  });
+
+  it('dua kartu identik dari pack berbeda bisa membentuk pair', () => {
+    const state = stateWith({ 0: ['9h'], 1: ['4s'], 2: ['5s'], 3: ['6s'] });
+    const withPair: CapsaState = {
+      ...state,
+      match: { ...state.match!, hands: { ...state.match!.hands, 0: ['7h', '7h~2'] as CardId[] } },
+    };
+    const result = createCapsaEvent(withPair, 0, { type: 'play', cards: ['7h', '7h~2'] as CardId[] }, AT);
+    expect(result.ok).toBe(true);
+    expect(classifyCapsa(['7h', '7h~2'] as CardId[])?.kind).toBe('pair');
   });
 });

@@ -3069,26 +3069,22 @@ button.game-deck-back {
 
 .capsa-table-area {
   position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1.6fr 1fr;
-  grid-template-rows: auto auto auto;
-  grid-template-areas:
-    ". top ."
-    "left center right"
-    ". bottom .";
-  gap: 0.75rem;
-  min-height: 320px;
-  padding: 1rem;
+  min-height: 440px;
   border-radius: 12px;
   background: #1f5d46;
   color: #f7f5ef;
+  overflow: hidden;
 }
 
 .capsa-seat {
-  padding: 0.5rem 0.75rem;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 150px;
+  padding: 0.5rem 0.6rem;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.25);
-  font-size: 0.9rem;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 0.85rem;
+  text-align: center;
 }
 
 .capsa-seat--turn {
@@ -3098,6 +3094,9 @@ button.game-deck-back {
 .capsa-seat__name {
   margin: 0;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .capsa-seat__meta {
@@ -3105,19 +3104,16 @@ button.game-deck-back {
   opacity: 0.85;
 }
 
-.capsa-seat--0 { grid-area: bottom; justify-self: center; }
-.capsa-seat--1 { grid-area: right; align-self: center; }
-.capsa-seat--2 { grid-area: top; justify-self: center; }
-.capsa-seat--3 { grid-area: left; align-self: center; }
-
 .capsa-center {
-  grid-area: center;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(44%, 320px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   text-align: center;
-  min-height: 140px;
 }
 
 .capsa-center__cards {
@@ -3176,7 +3172,6 @@ button.game-deck-back {
   border: 2px solid transparent;
   border-radius: 8px;
   background: none;
-  transform: translateY(0);
   transition: transform 0.1s ease;
 }
 
@@ -3209,17 +3204,11 @@ button.game-deck-back {
 
 @media (max-width: 600px) {
   .capsa-table-area {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "top"
-      "center"
-      "left"
-      "right"
-      "bottom";
+    min-height: 520px;
   }
 
-  .capsa-seat--1,
-  .capsa-seat--3 {
-    justify-self: stretch;
+  .capsa-seat {
+    width: 120px;
+    font-size: 0.75rem;
   }
 }

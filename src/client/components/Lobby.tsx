@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, NAME_MAX } from '../../shared/constants.js';
-import { CAPSA_PLAYERS } from '../../capsa/engine.js';
+import { CAPSA_MAX_PLAYERS, CAPSA_MIN_PLAYERS } from '../../capsa/engine.js';
 import type { GameKind, LobbyView, PublicLobbyPlayerView } from '../../shared/types.js';
 import { ApiError, post } from '../api.js';
 import { id, messageForErrorCode } from '../i18n/id.js';
@@ -20,8 +20,8 @@ function playerInitial(name: string): string {
 }
 
 export function Lobby({ view, gameKind = 'ceki' }: LobbyProps) {
-  const minPlayers = gameKind === 'capsa' ? CAPSA_PLAYERS : MIN_PLAYERS;
-  const maxPlayers = gameKind === 'capsa' ? CAPSA_PLAYERS : MAX_PLAYERS;
+  const minPlayers = gameKind === 'capsa' ? CAPSA_MIN_PLAYERS : MIN_PLAYERS;
+  const maxPlayers = gameKind === 'capsa' ? CAPSA_MAX_PLAYERS : MAX_PLAYERS;
   const [name, setName] = useState('');
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ActionError | null>(null);

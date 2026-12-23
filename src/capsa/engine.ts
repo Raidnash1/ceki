@@ -1,5 +1,5 @@
 import type { EngineResult, GamePlayer } from '../shared/types.js';
-import { buildDeck, getCardDetails, isCardId, type CardId } from '../engine/cards.js';
+import { CARD_RANKS, CARD_SUITS, getCardDetails, isCardId, type CardId } from '../engine/cards.js';
 import {
   beatsNormally,
   bantingPlay,
@@ -9,18 +9,39 @@ import {
 } from './combos.js';
 import type { CapsaAction, CapsaEvent, CapsaLogEntry, CapsaMatch, CapsaMatchResult, CapsaState, CapsaTable } from './types.js';
 
-export const CAPSA_PLAYERS = 4;
+export const CAPSA_MIN_PLAYERS = 3;
+export const CAPSA_MAX_PLAYERS = 8;
 const HAND_SIZE = 13;
 const ENDING_POINTS = [4, 3, 2, 1];
 const BOMB_POINTS = 4;
 
-function isStandardDeck(deck: readonly CardId[]): boolean {
-  const expected = new Set(buildDeck());
+export type CapsaPackCount = 1 | 2;
+
+// 3–4 pemain memakai satu pack (52 kartu). 5–8 pemain memakai dua pack (104 kartu) agar tiap pemain tetap dapat 13 kartu.
+export function capsaPackCount(playerCount: number): CapsaPackCount {
+  return playerCount <= 4 ? 1 : 2;
+}
+
+// Deck lengkap untuk jumlah pack tertentu. Pack kedua memakai ID dengan akhiran ~2.
+export function buildCapsaDeck(packs: CapsaPackCount): CardId[] {
+  const deck: CardId[] = [];
+  for (let pack = 1; pack <= packs; pack += 1) {
+    for (const suit of CARD_SUITS) {
+      for (const rank of CARD_RANKS) {
+        deck.push(pack === 1 ? `${rank}${suit}` : `${rank}${suit}~2`);
+      }
+    }
+  }
+  return deck;
+}
+
+function isValidDeck(deck: readonly CardId[], packs: CapsaPackCount): boolean {
+  const expected = new Set(buildCapsaDeck(packs));
   return deck.length === expected.size && new Set(deck).size === deck.length && deck.every((card) => expected.has(card));
 }
 
 export function createCapsaState(players: readonly GamePlayer[]): EngineResult<CapsaState> {
-  if (players.length !== CAPSA_PLAYERS) return { ok: false, error: 'bad_player_count' };
+  if (players.length < CAPSA_MIN_PLAYERS || players.length > CAPSA_MAX_PLAYERS) return { ok: false, error: 'bad_player_count' };
   const totals: Record<number, number> = {};
   for (const player of players) totals[player.seat] = 0;
   return {
@@ -162,9 +183,8 @@ function startMatch(state: CapsaState, event: Extract<CapsaEvent, { type: 'match
   if (state.status !== 'active') return { ok: false, error: 'game_not_active' };
   if (state.match !== null && state.match.status !== 'ended') return { ok: false, error: 'game_not_active' };
   if (event.matchIndex !== state.matches.length + 1) return { ok: false, error: 'bad_match_index' };
-  if (!isStandardDeck(event.deck)) return { ok: false, error: 'invalid_deck' };
-
   const seats = seatList(state);
+  if (!isValidDeck(event.deck, capsaPackCount(seats.length))) return { ok: false, error: 'invalid_deck' };
   const dealt: Record<number, CardId[]> = {};
   seats.forEach((seat, index) => {
     dealt[seat] = event.deck.slice(index * HAND_SIZE, (index + 1) * HAND_SIZE);

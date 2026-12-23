@@ -51,7 +51,7 @@ export const id = {
     gameNames: { ceki: 'Ceki', capsa: 'Capsa Banting' },
     gameHelp: {
       ceki: 'Susun combo dan habiskan kartumu. 3 atau 4 pemain.',
-      capsa: 'Tepat 4 pemain. Banting kartu 2 dengan Full House, atau bom untuk mematikannya.',
+      capsa: '3–8 pemain. Dari 5 pemain, memakai dua pack kartu. Banting kartu 2 dengan Full House, atau bom untuk mematikannya.',
     },
     modeLegend: 'Tingkat permainan',
     modeNames: { easy: 'Mudah', hard: 'Sulit' },
@@ -138,7 +138,7 @@ export const id = {
     hostDescription: 'Mulai game setelah jumlah pemain cukup dan semua sudah siap.',
     startButton: 'Mulai game',
     morePlayers: 'Pemain belum cukup untuk memulai.',
-    capsaPlayers: 'Capsa Banting butuh tepat 4 pemain.',
+    capsaPlayers: 'Capsa Banting butuh 3 sampai 8 pemain.',
     waitForReady: 'Tunggu sampai semua pemain menandai Siap.',
     everyoneReady: 'Semua pemain siap. Game dapat dimulai.',
     kickButton: (name: string): string => `Keluarkan ${name}`,
