@@ -25,15 +25,6 @@ interface ComboCandidate {
   combo: ComboClassification;
 }
 
-interface Candidate extends ComboCandidate {
-  points: number;
-}
-
-interface Plan {
-  points: number;
-  groups: Candidate[];
-}
-
 const FACE_RANKS = new Set<CardRank>(['J', 'Q', 'K']);
 
 function cardPoints(card: CardId, values: PointValues): number {
@@ -105,62 +96,84 @@ export function canPartitionHand(hand: readonly CardId[], seriActive: boolean): 
   return canPartition((1 << hand.length) - 1);
 }
 
+interface Segment {
+  start: number;
+  end: number;
+  combo: ComboClassification;
+  points: number;
+}
+
+interface Plan {
+  score: number;
+  groups: Segment[];
+}
+
+// Dua keadaan per posisi: sudah ada Seri (di meja atau di awalan Hand) atau belum.
+// Reel hanya sah jika keadaan Seri sudah aktif saat kombinasi itu dibentuk.
+interface Slot {
+  seri: Plan | null;
+  plain: Plan | null;
+}
+
+// Kartu di Hand dibagi menjadi kombinasi yang berdampingan sesuai urutan tangan.
+// Pembagian dipilih untuk memaksimalkan total poin: kartu yang masuk kombinasi menambah poin,
+// kartu yang tidak masuk kena penalti (lihat UNMATCHED_POINTS dan JOKER_PENALTY).
 export function groupHand(
   hand: readonly CardId[],
   seriActive: boolean,
   rules: Readonly<Rules> = DEFAULT_RULES,
 ): HandGrouping {
-  if (hand.length === 0) {
-    return { groups: [], unmatched: [], comboPoints: 0, unmatchedPoints: 0, unmatchedJokers: 0, totalPoints: 0 };
-  }
+  const empty: Plan = { score: 0, groups: [] };
+  const slots: Slot[] = Array.from({ length: hand.length + 1 }, () => ({ seri: null, plain: null }));
+  slots[0] = seriActive ? { seri: empty, plain: null } : { seri: null, plain: empty };
 
-  const candidatesByCard: Candidate[][] = Array.from({ length: hand.length }, () => []);
-  for (const comboCandidate of findComboCandidates(hand, seriActive)) {
-    const candidate: Candidate = {
-      ...comboCandidate,
-      points: comboPoints(comboCandidate.cards, rules),
-    };
-    for (let index = 0; index < hand.length; index += 1) {
-      if ((candidate.mask & (1 << index)) !== 0) candidatesByCard[index]!.push(candidate);
-    }
-  }
-
-  const memo = new Map<number, Plan>();
-  function solve(remaining: number): Plan {
-    if (remaining === 0) return { points: 0, groups: [] };
-    const cached = memo.get(remaining);
-    if (cached) return cached;
-
-    let firstIndex = 0;
-    while ((remaining & (1 << firstIndex)) === 0) firstIndex += 1;
-
-    const firstBit = 1 << firstIndex;
-    // Joker yang tidak dipakai dihitung sebagai penalti, sehingga pembagian dipilih dengan memperhitungkannya.
-    const skipped = isJokerCard(hand[firstIndex]!) ? rules.jokerPenalty : 0;
-    const restSkipped = solve(remaining & ~firstBit);
-    let best: Plan = { points: restSkipped.points + skipped, groups: restSkipped.groups };
-    for (const candidate of candidatesByCard[firstIndex]!) {
-      if ((candidate.mask & remaining) !== candidate.mask) continue;
-
-      const rest = solve(remaining ^ candidate.mask);
-      const points = candidate.points + rest.points;
-      if (points > best.points) best = { points, groups: [candidate, ...rest.groups] };
+  for (let end = 1; end <= hand.length; end += 1) {
+    const card = hand[end - 1]!;
+    const current: Slot = { seri: null, plain: null };
+    const skipScore = isJokerCard(card) ? rules.jokerPenalty : cardPoints(card, rules.unmatchedPoints);
+    for (const key of ['seri', 'plain'] as const) {
+      const prev = slots[end - 1]![key];
+      if (prev && (current[key] === null || prev.score + skipScore > current[key]!.score)) {
+        current[key] = { score: prev.score + skipScore, groups: prev.groups };
+      }
     }
 
-    memo.set(remaining, best);
-    return best;
+    for (let start = 0; start <= end - 3; start += 1) {
+      const segment = hand.slice(start, end);
+      const combo = classifyCombo(segment);
+      if (combo === null) continue;
+      const isReel = combo.kind === 'reel' && combo.fourAce !== true;
+      const points = comboPoints(segment, rules);
+      for (const key of ['seri', 'plain'] as const) {
+        const prev = slots[start]![key];
+        if (!prev) continue;
+        if (isReel && key === 'plain') continue;
+        const next = key === 'seri' || combo.kind === 'seri' ? 'seri' : 'plain';
+        const score = prev.score + points;
+        if (current[next] === null || score > current[next]!.score) {
+          current[next] = { score, groups: [...prev.groups, { start, end, combo, points }] };
+        }
+      }
+    }
+    slots[end] = current;
   }
 
-  const best = solve((1 << hand.length) - 1);
-  const usedMask = best.groups.reduce((mask, candidate) => mask | candidate.mask, 0);
-  const groups = best.groups.map(({ cards, combo, points }) => ({
-    cards,
+  const finalSlot = slots[hand.length]!;
+  const candidates = [finalSlot.seri, finalSlot.plain].filter((plan): plan is Plan => plan !== null);
+  const best = candidates.reduce((top, plan) => (plan.score > top.score ? plan : top));
+
+  const covered = new Array<boolean>(hand.length).fill(false);
+  for (const group of best.groups) {
+    for (let index = group.start; index < group.end; index += 1) covered[index] = true;
+  }
+  const groups: HandGroup[] = best.groups.map(({ start, end, combo, points }) => ({
+    cards: hand.slice(start, end) as CardId[],
     kind: combo.kind,
     ...(combo.kind === 'reel' && combo.fourAce === true ? { fourAce: true as const } : {}),
     points,
   }));
-  const unmatched = hand.filter((_, index) => (usedMask & (1 << index)) === 0);
-  const groupPoints = best.groups.reduce((sum, candidate) => sum + candidate.points, 0);
+  const unmatched = hand.filter((_, index) => !covered[index]);
+  const groupPoints = groups.reduce((sum, group) => sum + group.points, 0);
   const unmatchedLiteral = unmatched.filter((card) => !isJokerCard(card));
   const unmatchedPoints = unmatchedLiteral.reduce((sum, card) => sum + cardPoints(card, rules.unmatchedPoints), 0);
   const unmatchedJokers = unmatched.length - unmatchedLiteral.length;
@@ -173,4 +186,53 @@ export function groupHand(
     unmatchedJokers,
     totalPoints: groupPoints + unmatchedPoints,
   };
+}
+
+type SeriKey = 'seri' | 'plain';
+interface Step {
+  start: number;
+  from: SeriKey;
+}
+
+// Hand yang berurutan habis dibagi menjadi combo yang berdampingan (tanpa sisa), dalam urutan hand.
+// Null jika tidak bisa. Dipakai untuk Ceki dan Tutup.
+export function partitionInOrder(hand: readonly CardId[], seriActive: boolean): CardId[][] | null {
+  const origin: SeriKey = seriActive ? 'seri' : 'plain';
+  const steps: Array<Partial<Record<SeriKey, Step>>> = Array.from({ length: hand.length + 1 }, () => ({}));
+  const reached = (index: number, key: SeriKey): boolean => (index === 0 ? key === origin : steps[index]![key] !== undefined);
+
+  for (let end = 1; end <= hand.length; end += 1) {
+    for (let start = 0; start <= end - 3; start += 1) {
+      const combo = classifyCombo(hand.slice(start, end));
+      if (combo === null) continue;
+      const isReel = combo.kind === 'reel' && combo.fourAce !== true;
+      for (const key of ['seri', 'plain'] as const) {
+        if (!reached(start, key)) continue;
+        if (isReel && key === 'plain') continue;
+        const next: SeriKey = key === 'seri' || combo.kind === 'seri' ? 'seri' : 'plain';
+        if (steps[end]![next] === undefined) steps[end]![next] = { start, from: key };
+      }
+    }
+  }
+
+  if (hand.length === 0) return [];
+  const finalKey: SeriKey | null = steps[hand.length]!.seri !== undefined
+    ? 'seri'
+    : steps[hand.length]!.plain !== undefined ? 'plain' : null;
+  if (finalKey === null) return null;
+
+  const groups: CardId[][] = [];
+  let end = hand.length;
+  let key: SeriKey = finalKey;
+  while (end > 0) {
+    const step = steps[end]![key]!;
+    groups.unshift(hand.slice(step.start, end));
+    end = step.start;
+    key = step.from;
+  }
+  return groups;
+}
+
+export function canPartitionInOrder(hand: readonly CardId[], seriActive: boolean): boolean {
+  return partitionInOrder(hand, seriActive) !== null;
 }

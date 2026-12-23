@@ -5,12 +5,9 @@ import { ApiError, post } from '../api.js';
 import { IDLE_REMINDER_MS } from '../sound/cues.js';
 import { playCue } from '../sound/player.js';
 import {
-  getOrCreateActiveGameKey,
   loadAutoSort,
-  loadHandOrder,
   reconcileHandOrder,
   saveAutoSort,
-  saveHandOrder,
   sortHandAutomatically,
 } from '../hand-order.js';
 import { id, messageForErrorCode } from '../i18n/id.js';
@@ -34,23 +31,7 @@ interface GameTableProps {
   jokerMode?: boolean;
 }
 
-function activeGameKey(): string {
-  try {
-    return getOrCreateActiveGameKey(window.sessionStorage, () => window.crypto.randomUUID());
-  } catch {
-    return window.crypto.randomUUID();
-  }
-}
-
 export function GameTable({ view, jokerMode = false }: GameTableProps) {
-  const [gameKey] = useState(activeGameKey);
-  const [handOrder, setHandOrder] = useState<CardId[]>(() => {
-    try {
-      return loadHandOrder(window.sessionStorage, gameKey);
-    } catch {
-      return [];
-    }
-  });
   const [autoSort, setAutoSort] = useState<boolean>(() => {
     try {
       return loadAutoSort(window.localStorage);
@@ -70,10 +51,14 @@ export function GameTable({ view, jokerMode = false }: GameTableProps) {
   const match = view.match;
   const ownSeat = view.players.find((player) => player.seat === view.viewer.seat);
   const ownHand = useMemo(() => ownSeat?.hand ?? [], [ownSeat?.hand]);
-  const orderedHand = useMemo(
-    () => (autoSort ? sortHandAutomatically(ownHand) : reconcileHandOrder(handOrder, ownHand)),
-    [autoSort, handOrder, ownHand],
-  );
+  // Urutan Hand disimpan di server (combo dan poin mengikutinya). Selama menunggu konfirmasi server,
+  // tampilan memakai urutan yang baru diatur pemain.
+  const [pendingOrder, setPendingOrder] = useState<CardId[] | null>(null);
+  const handKey = ownHand.join(',');
+  const orderedHand = useMemo(() => {
+    if (autoSort) return sortHandAutomatically(ownHand);
+    return pendingOrder === null ? ownHand : reconcileHandOrder(pendingOrder, ownHand);
+  }, [autoSort, pendingOrder, ownHand]);
   const isOwnTurn = match !== null && view.viewer.seat === match.turn.seat;
   const matchRunning = match?.status === 'running' && view.status === 'active';
   const canDraw = matchRunning && isOwnTurn && match?.turn.phase === 'draw';
@@ -92,13 +77,19 @@ export function GameTable({ view, jokerMode = false }: GameTableProps) {
   const canCeki = matchRunning && ownCeki;
   const discardStillAvailable = discardTarget !== null && (match?.discard.includes(discardTarget) ?? false);
 
+  // Begitu server membalas dengan Hand yang berubah, urutan sementara tidak dipakai lagi.
   useEffect(() => {
-    try {
-      saveHandOrder(window.sessionStorage, gameKey, orderedHand);
-    } catch {
-      // Storage may be unavailable in a restricted browser context.
-    }
-  }, [gameKey, orderedHand]);
+    setPendingOrder(null);
+  }, [handKey]);
+
+  // Urutan otomatis: setiap kali isi Hand berubah, urutan yang terurut dikirim ke server.
+  useEffect(() => {
+    if (!autoSort || !matchRunning || ownHand.length === 0) return;
+    const sorted = sortHandAutomatically(ownHand);
+    if (sorted.join(',') === handKey) return;
+    void sendHandOrder(sorted);
+    // handKey sudah mewakili ownHand; ownHand tidak ditambahkan agar tidak mengirim ulang tiap render.
+  }, [autoSort, matchRunning, handKey]);
 
   // Pengingat saat giliran sendiri diam: setiap tindakan mengubah kunci ini dan mengatur ulang timer.
   const idleKey = match !== null && isOwnTurn && matchRunning
@@ -205,9 +196,20 @@ export function GameTable({ view, jokerMode = false }: GameTableProps) {
     }
   }
 
+  async function sendHandOrder(order: CardId[]): Promise<void> {
+    try {
+      await post('/api/game/action', { type: 'reorder_hand', order });
+    } catch {
+      // Urutan gagal disimpan: kembali ke urutan dari server.
+      setPendingOrder(null);
+    }
+  }
+
   // Saat urutan otomatis aktif, seret-atur dimatikan supaya tidak berebut dengan urutan otomatis.
   function reorderHand(cards: CardId[]): void {
-    if (!autoSort) setHandOrder(cards);
+    if (autoSort || !matchRunning) return;
+    setPendingOrder(cards);
+    void sendHandOrder(cards);
   }
 
   function toggleSelectedCard(card: CardId): void {
@@ -239,7 +241,13 @@ export function GameTable({ view, jokerMode = false }: GameTableProps) {
     );
   }
 
-  if (match.status === 'ended') return <GameResults view={view} match={match} />;
+  if (match.status === 'ended') {
+    return (
+      <JokerLiteralsContext.Provider value={match.jokerLiterals ?? DEFAULT_JOKER_LITERALS}>
+        <GameResults view={view} match={match} />
+      </JokerLiteralsContext.Provider>
+    );
+  }
 
   const currentPlayer = view.players.find((player) => player.seat === match.turn.seat);
   const phaseText = match.turn.phase === 'draw' ? id.game.drawPhase : id.game.arrangePhase;

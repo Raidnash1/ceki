@@ -1,45 +1,6 @@
-import { CARD_RANKS, CARD_SUITS, isCardId, isJokerCard, type CardId } from '../engine/cards.js';
+import { CARD_RANKS, CARD_SUITS, isJokerCard, type CardId } from '../engine/cards.js';
 
-type HandOrderStorage = Pick<Storage, 'getItem' | 'setItem'>;
-type ActiveGameStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-const ACTIVE_GAME_STORAGE_KEY = 'ceki:active-game-key';
 const AUTO_SORT_STORAGE_KEY = 'ceki:auto-sort';
-
-export function getOrCreateActiveGameKey(storage: ActiveGameStorage, createKey: () => string): string {
-  const saved = storage.getItem(ACTIVE_GAME_STORAGE_KEY);
-  if (saved !== null && saved.length > 0) return saved;
-
-  const key = createKey();
-  storage.setItem(ACTIVE_GAME_STORAGE_KEY, key);
-  return key;
-}
-
-export function clearActiveGameKey(storage: Pick<Storage, 'removeItem'>): void {
-  storage.removeItem(ACTIVE_GAME_STORAGE_KEY);
-}
-
-export function handOrderStorageKey(gameKey: string): string {
-  return `ceki:hand-order:${encodeURIComponent(gameKey)}`;
-}
-
-export function saveHandOrder(storage: HandOrderStorage, gameKey: string, cards: readonly CardId[]): void {
-  storage.setItem(handOrderStorageKey(gameKey), JSON.stringify(cards));
-}
-
-export function loadHandOrder(storage: HandOrderStorage, gameKey: string): CardId[] {
-  const saved = storage.getItem(handOrderStorageKey(gameKey));
-  if (saved === null) return [];
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(saved);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-  return parsed.filter((card): card is CardId => typeof card === 'string' && isCardId(card));
-}
 
 export function reconcileHandOrder(saved: readonly CardId[], hand: readonly CardId[]): CardId[] {
   const available = new Set(hand);

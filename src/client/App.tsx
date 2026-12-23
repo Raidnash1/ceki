@@ -5,8 +5,8 @@ import { Home } from './components/Home.js';
 import { Lobby } from './components/Lobby.js';
 import { RoomBar } from './components/RoomBar.js';
 import { roomExists, setActiveRoom } from './api.js';
+import { rememberRoom } from './recent-rooms.js';
 import { useServerView } from './hooks/useServerView.js';
-import { clearActiveGameKey } from './hand-order.js';
 import { id } from './i18n/id.js';
 import type { ServerView } from '../shared/types.js';
 import { soundCues } from './sound/cues.js';
@@ -79,6 +79,18 @@ function Room({ roomCode }: { roomCode: string }) {
     return () => setActiveRoom(null);
   }, [roomCode]);
 
+  // Room dicatat di daftar room terakhir begitu kita punya kursi atau tempat di ruang tunggu.
+  const member = view !== null && (view.viewer.seat !== null || view.viewer.playerId !== null);
+  const isHost = view?.viewer.isHost === true;
+  useEffect(() => {
+    if (!member) return;
+    try {
+      rememberRoom(window.localStorage, roomCode, isHost ? 'host' : 'player');
+    } catch {
+      // Penyimpanan tidak tersedia: room tetap berjalan tanpa daftar.
+    }
+  }, [roomCode, member, isHost]);
+
   useEffect(() => {
     let cancelled = false;
     roomExists(roomCode).then(
@@ -87,15 +99,6 @@ function Room({ roomCode }: { roomCode: string }) {
     );
     return () => { cancelled = true; };
   }, [roomCode]);
-
-  useEffect(() => {
-    if (view?.phase !== 'lobby') return;
-    try {
-      clearActiveGameKey(window.sessionStorage);
-    } catch {
-      // Storage may be unavailable in a restricted browser context.
-    }
-  }, [view?.phase]);
 
   if (deleted || exists === false) {
     return (
@@ -163,6 +166,7 @@ function RoomContent({ view, roomCode, connection }: { view: ServerView; roomCod
                 <span className="decorative-spark decorative-spark--two">✦</span>
               </div>
             </section>
+            <a className="button button--quiet lobby-back" href="/">{id.lobby.backToRooms}</a>
             <Lobby view={view} />
           </>
         ) : (

@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clearActiveGameKey,
-  getOrCreateActiveGameKey,
-  handOrderStorageKey,
   loadAutoSort,
-  loadHandOrder,
   moveHandCard,
   reconcileHandOrder,
   saveAutoSort,
-  saveHandOrder,
   sortHandAutomatically,
 } from './hand-order.js';
 
@@ -24,28 +19,7 @@ function createMemoryStorage(): Storage {
   };
 }
 
-describe('active game key', () => {
-  it('reuses the tab key until a lobby transition clears it', () => {
-    const storage = createMemoryStorage();
-    expect(getOrCreateActiveGameKey(storage, () => 'first')).toBe('first');
-    expect(getOrCreateActiveGameKey(storage, () => 'second')).toBe('first');
-    clearActiveGameKey(storage);
-    expect(getOrCreateActiveGameKey(storage, () => 'second')).toBe('second');
-  });
-});
-
-describe('hand order storage', () => {
-  it('round-trips canonical card order separately for each game', () => {
-    const storage = createMemoryStorage();
-    const order = ['Kd', '10h', '2c'] as const;
-
-    saveHandOrder(storage, 'game/one', order);
-
-    expect(loadHandOrder(storage, 'game/one')).toEqual(order);
-    expect(loadHandOrder(storage, 'game/two')).toEqual([]);
-    expect(handOrderStorageKey('game/one')).not.toBe(handOrderStorageKey('game/two'));
-  });
-
+describe('hand order', () => {
   it('keeps the saved order and appends new cards without restoring stale or duplicate cards', () => {
     expect(reconcileHandOrder(['Kd', '2c', 'Kd'], ['2c', '10h', 'Kd'])).toEqual(['Kd', '2c', '10h']);
   });
@@ -55,15 +29,6 @@ describe('hand order storage', () => {
     expect(moveHandCard(hand, '5c', '3c')).toEqual(['2c', '5c', '3c', '4c']);
     expect(moveHandCard(hand, '2c', '3c', 'after')).toEqual(['3c', '2c', '4c', '5c']);
     expect(hand).toEqual(['2c', '3c', '4c', '5c']);
-  });
-
-  it('ignores malformed data and non-canonical card ids', () => {
-    const storage = createMemoryStorage();
-    storage.setItem(handOrderStorageKey('game'), '{broken');
-    expect(loadHandOrder(storage, 'game')).toEqual([]);
-
-    storage.setItem(handOrderStorageKey('game'), JSON.stringify(['Kd', 'wrong', 2]));
-    expect(loadHandOrder(storage, 'game')).toEqual(['Kd']);
   });
 });
 

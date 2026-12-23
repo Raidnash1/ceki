@@ -3,7 +3,7 @@ import { DEFAULT_RULES, HARD_RULES } from '../shared/constants.js';
 import type { MatchState } from '../shared/types.js';
 import { buildDeck, type CardId } from './cards.js';
 import { classifyCombo, jokerResolutions } from './combos.js';
-import { findCekiCards } from './ceki.js';
+import { canCekiByDiscard } from './ceki.js';
 import { groupHand } from './grouping.js';
 import { findJagoPairs, validateDiscardTarget } from './jago.js';
 import { scoreMatch } from './scoring.js';
@@ -58,8 +58,8 @@ describe('joker sebagai pengganti kartu', () => {
     expect(findJagoPairs(cards('J1', '9s'), '10s' as CardId)).toEqual([{ pair: cards('J1', '9s'), kind: 'seri' }]);
   });
 
-  it('Ceki dengan joker di Hand dihitung lewat kartu pelengkap di Deck', () => {
-    expect(findCekiCards(cards('J1', '9s', '10s'), [], [], true).length).toBeGreaterThan(0);
+  it('Ceki dengan joker di Hand: joker ikut dihitung di sisa Hand setelah satu kartu dibuang', () => {
+    expect(canCekiByDiscard(cards('9s', '10s', 'J1', 'Qs'), [])).toBe(true);
   });
 });
 

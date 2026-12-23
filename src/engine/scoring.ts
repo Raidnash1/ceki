@@ -55,7 +55,8 @@ export function scoreMatch(
     }
 
     // Finisher udara: hanya Finisher yang mendapat poin. Pemain lain dan semua Trap bernilai 0.
-    const udara = match.endReason === 'ceki' && rules.udaraRule && match.turn.take === null;
+    // Udara: Ceki tanpa pernah mengambil dari Buangan dalam match ini.
+    const udara = match.endReason === 'ceki' && rules.udaraRule && match.pickedFromDiscard[match.endSeat!] !== true;
     if (udara && seat !== match.endSeat) {
       return {
         seat,

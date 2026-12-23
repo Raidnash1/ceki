@@ -1,8 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { GAME_MODES, type GameMode } from '../../shared/constants.js';
 import { ApiError, createRoom, roomExists } from '../api.js';
 import { saveHostUrl } from '../hostUrl.js';
 import { messageForErrorCode, id } from '../i18n/id.js';
+import { forgetRoom, loadRecentRooms, rememberRoom, type RecentRoom } from '../recent-rooms.js';
+
+// Penyimpanan browser bisa tidak tersedia; daftar room kemudian kosong dan tidak dicatat.
+function readRecentRooms(): RecentRoom[] {
+  try {
+    return loadRecentRooms(window.localStorage);
+  } catch {
+    return [];
+  }
+}
 
 const CODE_PATTERN = /^[A-Z0-9]{1,12}$/;
 
@@ -11,6 +21,24 @@ export function Home() {
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<GameMode>('easy');
+  const [recent, setRecent] = useState<RecentRoom[]>(readRecentRooms);
+
+  // Room yang sudah tidak ada di server dibuang dari daftar.
+  useEffect(() => {
+    let cancelled = false;
+    for (const room of readRecentRooms()) {
+      roomExists(room.code).then((found) => {
+        if (found) return;
+        try {
+          forgetRoom(window.localStorage, room.code);
+        } catch {
+          // Penyimpanan tidak tersedia: daftar tetap seperti sebelumnya.
+        }
+        if (!cancelled) setRecent(readRecentRooms());
+      }, () => undefined);
+    }
+    return () => { cancelled = true; };
+  }, []);
 
   async function create(): Promise<void> {
     setBusy('create');
@@ -18,6 +46,11 @@ export function Home() {
     try {
       const room = await createRoom(mode);
       saveHostUrl(room.roomCode, `${window.location.origin}/r/${room.roomCode}?host=${room.hostKey}`);
+      try {
+        rememberRoom(window.localStorage, room.roomCode, 'host');
+      } catch {
+        // Penyimpanan tidak tersedia: room tetap bisa dibuka lewat kode.
+      }
       window.location.assign(`/r/${room.roomCode}`);
     } catch (caught) {
       setError(messageForErrorCode(caught instanceof ApiError ? caught.code : 'unknown'));
@@ -72,6 +105,28 @@ export function Home() {
           {id.home.stepsList.map((step) => <li key={step}>{step}</li>)}
         </ol>
       </section>
+
+      {recent.length > 0 && (
+        <section className="panel recent-panel" aria-label={id.home.recentTitle}>
+          <p className="section-kicker">{id.home.recentTitle}</p>
+          <p className="panel-description">{id.home.recentDescription}</p>
+          <ul className="recent-room-list">
+            {recent.map((room) => (
+              <li key={room.code}>
+                <a className="recent-room-link" href={`/r/${room.code}`}>
+                  <strong>{room.code}</strong>
+                  <span className="status-chip status-chip--connected">
+                    {room.role === 'host' ? id.home.recentHost : id.home.recentPlayer}
+                  </span>
+                  <span className="field-help">
+                    {id.home.recentLastOpened(new Date(room.openedAt).toLocaleString('id-ID'))}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="home-grid">
         <section className="panel action-panel">

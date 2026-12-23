@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../fixtures/matches/01-ceki-trap.json' with { type: 'json' };
-import { buildDeck } from './cards.js';
 import { buildView } from './views.js';
 import type { FixtureAction } from './test-helpers.js';
 import { completeDeck, playFixtureAction, startTestGame } from './test-helpers.js';
@@ -65,13 +64,13 @@ describe('buildView', () => {
     expect(JSON.stringify(view)).not.toContain('host-secret-session');
   });
 
-  it('sends the viewer Hand in canonical deck order', () => {
+  it('sends the viewer Hand in the order the engine keeps for it', () => {
     const deck = completeDeck(['Kc', 'As', '2s', '10h', '3d', '5c', 'Ah', '2c', '10s']);
     const state = startTestGame(3, deck);
     const hand = state.currentMatch?.hands[0] ?? [];
     const view = buildView({ state, sessionId: 'session-0', hostSessionId: null });
 
-    expect(view.players[0]?.hand).toEqual(buildDeck().filter((card) => hand.includes(card)));
+    expect(view.players[0]?.hand).toEqual(hand);
   });
 
   it('builds a lobby view without exposing session ids or disconnect timestamps', () => {

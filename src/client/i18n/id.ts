@@ -59,6 +59,11 @@ export const id = {
     codeLabel: 'Kode room',
     codePlaceholder: 'Contoh: ABC234',
     joinButton: 'Masuk room',
+    recentTitle: 'Room kamu',
+    recentDescription: 'Room yang pernah kamu buat atau masuki di browser ini. Room yang sudah dihapus hilang otomatis dari daftar.',
+    recentHost: 'Host',
+    recentPlayer: 'Pemain',
+    recentLastOpened: (time: string): string => `Terakhir dibuka ${time}`,
     checking: 'Mengecek room…',
     stepsTitle: 'Cara mainnya',
     stepsList: [
@@ -109,6 +114,7 @@ export const id = {
   },
   lobby: {
     playersTitle: 'Pemain',
+    backToRooms: '← Kembali ke pilihan room',
     playerCount: (count: number, maximum: number): string => `${count} dari ${maximum} pemain`,
     emptyTitle: 'Belum ada pemain',
     emptyDescription: 'Jadilah yang pertama masuk ke ruang tunggu.',

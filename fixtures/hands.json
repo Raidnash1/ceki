@@ -1,103 +1,376 @@
 {
   "discardTargets": [
-    { "name": "numeric pair extends low", "hand": ["5s", "6s"], "target": "4s", "table": [], "expected": "valid" },
-    { "name": "numeric pair extends high", "hand": ["5s", "6s"], "target": "7s", "table": [], "expected": "valid" },
-    { "name": "face pair extends high", "hand": ["Jh", "Qh"], "target": "Kh", "table": [], "expected": "valid" },
-    { "name": "face pair extends low", "hand": ["Qh", "Kh"], "target": "Jh", "table": [], "expected": "valid" },
-    { "name": "low numeric pair", "hand": ["2s", "3s"], "target": "4s", "table": [], "expected": "valid" },
-    { "name": "low numeric pair has no ace extension", "hand": ["2s", "3s"], "target": "As", "table": [], "expected": "no_jago" },
-    { "name": "ten pair extends low", "hand": ["9s", "10s"], "target": "8s", "table": [], "expected": "valid" },
-    { "name": "ten pair does not join face ranks", "hand": ["9s", "10s"], "target": "Js", "table": [], "expected": "no_jago" },
-    { "name": "overlapping hand pair extends low", "hand": ["3s", "5s", "6s"], "target": "4s", "table": [], "expected": "valid" },
-    { "name": "overlapping hand pair extends high", "hand": ["3s", "5s", "6s"], "target": "7s", "table": [], "expected": "valid" },
-    { "name": "gap is not jago", "hand": ["3s", "5s", "6s"], "target": "2s", "table": [], "expected": "no_jago" },
-    { "name": "reel target needs seri", "hand": ["8s", "8h"], "target": "8d", "table": [], "expected": "reel_needs_seri" },
-    { "name": "reel target with seri", "hand": ["8s", "8h"], "target": "8d", "table": [["2s", "3s", "4s"]], "expected": "valid" },
-    { "name": "fourth suit reel with seri", "hand": ["8s", "8h"], "target": "8c", "table": [["2s", "3s", "4s"]], "expected": "valid" },
-    { "name": "fourth non-ace reel needs seri", "hand": ["8s", "8h", "8d"], "target": "8c", "table": [], "expected": "reel_needs_seri" },
-    { "name": "fourth non-ace reel with seri", "hand": ["8s", "8h", "8d"], "target": "8c", "table": [["2s", "3s", "4s"]], "expected": "valid" },
-    { "name": "fourth ace is allowed without seri", "hand": ["As", "Ah", "Ad"], "target": "Ac", "table": [], "expected": "valid" },
-    { "name": "non-adjacent pair is not a jago", "hand": ["3s", "5s"], "target": "4s", "table": [], "expected": "no_jago" },
-    { "name": "third ace needs seri", "hand": ["As", "Ah"], "target": "Ad", "table": [], "expected": "reel_needs_seri" },
-    { "name": "third ace with seri", "hand": ["As", "Ah"], "target": "Ad", "table": [["2s", "3s", "4s"]], "expected": "valid" },
-    { "name": "single ace has no pair", "hand": ["As"], "target": "Ah", "table": [], "expected": "no_jago" },
-    { "name": "ten and jack are not a seri pair", "hand": ["10s", "Js"], "target": "Qs", "table": [], "expected": "no_jago" },
-    { "name": "seri completion also completes a reel", "hand": ["5s", "6s", "7h", "7d"], "target": "7s", "table": [], "expected": "valid" }
-  ],
-  "ceki": [
     {
-      "name": "seri-active seven reel has two outs",
-      "hand": ["7h", "7d", "9c"],
-      "ownTable": [["2s", "3s", "4s"]],
-      "allTableCards": ["2s", "3s", "4s"],
-      "expected": ["7s", "7c"]
+      "name": "numeric pair extends low",
+      "hand": [
+        "5s",
+        "6s"
+      ],
+      "target": "4s",
+      "table": [],
+      "expected": "valid"
     },
     {
-      "name": "an out already on any table is excluded",
-      "hand": ["7h", "7d", "9c"],
-      "ownTable": [["2s", "3s", "4s"]],
-      "allTableCards": ["2s", "3s", "4s", "7s"],
-      "expected": ["7c"]
+      "name": "numeric pair extends high",
+      "hand": [
+        "5s",
+        "6s"
+      ],
+      "target": "7s",
+      "table": [],
+      "expected": "valid"
     },
     {
-      "name": "hand without a complete partition is not ceki",
-      "hand": ["7h", "9c", "Jd"],
-      "ownTable": [["2s", "3s", "4s"]],
-      "allTableCards": ["2s", "3s", "4s"],
-      "expected": []
+      "name": "face pair extends high",
+      "hand": [
+        "Jh",
+        "Qh"
+      ],
+      "target": "Kh",
+      "table": [],
+      "expected": "valid"
     },
     {
-      "name": "reel does not partition without active seri",
-      "hand": ["7h", "7d", "9c"],
-      "ownTable": [],
-      "allTableCards": [],
-      "expected": []
+      "name": "face pair extends low",
+      "hand": [
+        "Qh",
+        "Kh"
+      ],
+      "target": "Jh",
+      "table": [],
+      "expected": "valid"
     },
     {
-      "name": "every possible out already on a table",
-      "hand": ["7h", "7d", "9c"],
-      "ownTable": [["2s", "3s", "4s"]],
-      "allTableCards": ["2s", "3s", "4s", "7s", "7c"],
-      "expected": []
+      "name": "low numeric pair",
+      "hand": [
+        "2s",
+        "3s"
+      ],
+      "target": "4s",
+      "table": [],
+      "expected": "valid"
     },
     {
-      "name": "empty hand is not ceki",
-      "hand": [],
-      "ownTable": [["2s", "3s", "4s"]],
-      "allTableCards": ["2s", "3s", "4s"],
-      "expected": []
+      "name": "low numeric pair has no ace extension",
+      "hand": [
+        "2s",
+        "3s"
+      ],
+      "target": "As",
+      "table": [],
+      "expected": "no_jago"
+    },
+    {
+      "name": "ten pair extends low",
+      "hand": [
+        "9s",
+        "10s"
+      ],
+      "target": "8s",
+      "table": [],
+      "expected": "valid"
+    },
+    {
+      "name": "ten pair does not join face ranks",
+      "hand": [
+        "9s",
+        "10s"
+      ],
+      "target": "Js",
+      "table": [],
+      "expected": "no_jago"
+    },
+    {
+      "name": "overlapping hand pair extends low",
+      "hand": [
+        "3s",
+        "5s",
+        "6s"
+      ],
+      "target": "4s",
+      "table": [],
+      "expected": "valid"
+    },
+    {
+      "name": "overlapping hand pair extends high",
+      "hand": [
+        "3s",
+        "5s",
+        "6s"
+      ],
+      "target": "7s",
+      "table": [],
+      "expected": "valid"
+    },
+    {
+      "name": "gap is not jago",
+      "hand": [
+        "3s",
+        "5s",
+        "6s"
+      ],
+      "target": "2s",
+      "table": [],
+      "expected": "no_jago"
+    },
+    {
+      "name": "reel target needs seri",
+      "hand": [
+        "8s",
+        "8h"
+      ],
+      "target": "8d",
+      "table": [],
+      "expected": "reel_needs_seri"
+    },
+    {
+      "name": "reel target with seri",
+      "hand": [
+        "8s",
+        "8h"
+      ],
+      "target": "8d",
+      "table": [
+        [
+          "2s",
+          "3s",
+          "4s"
+        ]
+      ],
+      "expected": "valid"
+    },
+    {
+      "name": "fourth suit reel with seri",
+      "hand": [
+        "8s",
+        "8h"
+      ],
+      "target": "8c",
+      "table": [
+        [
+          "2s",
+          "3s",
+          "4s"
+        ]
+      ],
+      "expected": "valid"
+    },
+    {
+      "name": "fourth non-ace reel needs seri",
+      "hand": [
+        "8s",
+        "8h",
+        "8d"
+      ],
+      "target": "8c",
+      "table": [],
+      "expected": "reel_needs_seri"
+    },
+    {
+      "name": "fourth non-ace reel with seri",
+      "hand": [
+        "8s",
+        "8h",
+        "8d"
+      ],
+      "target": "8c",
+      "table": [
+        [
+          "2s",
+          "3s",
+          "4s"
+        ]
+      ],
+      "expected": "valid"
+    },
+    {
+      "name": "fourth ace is allowed without seri",
+      "hand": [
+        "As",
+        "Ah",
+        "Ad"
+      ],
+      "target": "Ac",
+      "table": [],
+      "expected": "valid"
+    },
+    {
+      "name": "non-adjacent pair is not a jago",
+      "hand": [
+        "3s",
+        "5s"
+      ],
+      "target": "4s",
+      "table": [],
+      "expected": "no_jago"
+    },
+    {
+      "name": "third ace needs seri",
+      "hand": [
+        "As",
+        "Ah"
+      ],
+      "target": "Ad",
+      "table": [],
+      "expected": "reel_needs_seri"
+    },
+    {
+      "name": "third ace with seri",
+      "hand": [
+        "As",
+        "Ah"
+      ],
+      "target": "Ad",
+      "table": [
+        [
+          "2s",
+          "3s",
+          "4s"
+        ]
+      ],
+      "expected": "valid"
+    },
+    {
+      "name": "single ace has no pair",
+      "hand": [
+        "As"
+      ],
+      "target": "Ah",
+      "table": [],
+      "expected": "no_jago"
+    },
+    {
+      "name": "ten and jack are not a seri pair",
+      "hand": [
+        "10s",
+        "Js"
+      ],
+      "target": "Qs",
+      "table": [],
+      "expected": "no_jago"
+    },
+    {
+      "name": "seri completion also completes a reel",
+      "hand": [
+        "5s",
+        "6s",
+        "7h",
+        "7d"
+      ],
+      "target": "7s",
+      "table": [],
+      "expected": "valid"
     }
   ],
   "groupings": [
     {
       "name": "seri and unmatched ace",
-      "hand": ["4c", "5c", "6c", "Ad"],
+      "hand": [
+        "4c",
+        "5c",
+        "6c",
+        "Ad"
+      ],
       "seriActive": false,
-      "expected": { "comboPoints": 3, "unmatchedPoints": -3, "totalPoints": 0, "groupCount": 1, "unmatched": ["Ad"] }
+      "expected": {
+        "comboPoints": 3,
+        "unmatchedPoints": -3,
+        "totalPoints": 0,
+        "groupCount": 1,
+        "unmatched": [
+          "Ad"
+        ]
+      }
     },
     {
       "name": "reel is disabled without seri",
-      "hand": ["7s", "7h", "7d", "2c"],
+      "hand": [
+        "7s",
+        "7h",
+        "7d",
+        "2c"
+      ],
       "seriActive": false,
-      "expected": { "comboPoints": 0, "unmatchedPoints": -4, "totalPoints": -4, "groupCount": 0, "unmatched": ["7s", "7h", "7d", "2c"] }
+      "expected": {
+        "comboPoints": 0,
+        "unmatchedPoints": -4,
+        "totalPoints": -4,
+        "groupCount": 0,
+        "unmatched": [
+          "7s",
+          "7h",
+          "7d",
+          "2c"
+        ]
+      }
     },
     {
       "name": "reel is enabled with seri",
-      "hand": ["7s", "7h", "7d", "2c"],
+      "hand": [
+        "7s",
+        "7h",
+        "7d",
+        "2c"
+      ],
       "seriActive": true,
-      "expected": { "comboPoints": 3, "unmatchedPoints": -1, "totalPoints": 2, "groupCount": 1, "unmatched": ["2c"] }
+      "expected": {
+        "comboPoints": 3,
+        "unmatchedPoints": -1,
+        "totalPoints": 2,
+        "groupCount": 1,
+        "unmatched": [
+          "2c"
+        ]
+      }
     },
     {
       "name": "best grouping beats overlapping reel",
-      "hand": ["5s", "5h", "5d", "4s", "6s", "7s"],
+      "hand": [
+        "5s",
+        "5h",
+        "5d",
+        "4s",
+        "6s",
+        "7s"
+      ],
       "seriActive": true,
-      "expected": { "comboPoints": 4, "unmatchedPoints": -2, "totalPoints": 2, "groupCount": 1, "unmatched": ["5h", "5d"] }
+      "expected": {
+        "comboPoints": 3,
+        "unmatchedPoints": -3,
+        "totalPoints": 0,
+        "groupCount": 1,
+        "unmatched": [
+          "4s",
+          "6s",
+          "7s"
+        ]
+      }
     },
     {
       "name": "nine-card overlapping choices",
-      "hand": ["5s", "6s", "7s", "5h", "5d", "8s", "9s", "10s", "2c"],
+      "hand": [
+        "5s",
+        "6s",
+        "7s",
+        "5h",
+        "5d",
+        "8s",
+        "9s",
+        "10s",
+        "2c"
+      ],
       "seriActive": true,
-      "expected": { "comboPoints": 8, "unmatchedPoints": -1, "totalPoints": 7, "groupCount": 2, "unmatched": ["2c"] }
+      "expected": {
+        "comboPoints": 6,
+        "unmatchedPoints": -3,
+        "totalPoints": 3,
+        "groupCount": 2,
+        "unmatched": [
+          "5h",
+          "5d",
+          "2c"
+        ]
+      }
     }
   ]
 }

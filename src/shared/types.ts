@@ -58,6 +58,8 @@ export interface MatchState {
   jokerDiscards: Record<number, number>;
   // Kartu biasa yang diwakili tiap joker pada match ini.
   jokerLiterals: JokerLiterals;
+  // Seat yang sudah pernah mengambil dari Buangan di match ini (aturan joker pertama dan Finisher udara).
+  pickedFromDiscard: Record<number, boolean>;
 }
 
 export interface MatchScore {
@@ -106,6 +108,7 @@ export type GameEvent =
   | (EventBase & { type: 'drew_from_deck'; seat: number })
   | (EventBase & { type: 'drew_from_discard'; seat: number; target: CardId })
   | (EventBase & { type: 'table_set'; seat: number; groups: CardId[][] })
+  | (EventBase & { type: 'hand_reordered'; seat: number; order: CardId[] })
   | (EventBase & { type: 'discarded'; seat: number; card: CardId })
   | (EventBase & { type: 'closed'; seat: number; finisher: CardId })
   | (EventBase & { type: 'turn_skipped'; seat: number })

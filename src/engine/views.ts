@@ -6,7 +6,7 @@ import type {
   PublicLobbyPlayerView,
   PublicSeatView,
 } from '../shared/types.js';
-import { buildDeck, type CardId } from './cards.js';
+import type { CardId } from './cards.js';
 import { closeOptions } from './match.js';
 import type { MatchState } from '../shared/types.js';
 
@@ -28,7 +28,6 @@ function closeFields(match: MatchState, seat: number): { closeFinishers: CardId[
   return { closeFinishers: closeOptions(match, seat) };
 }
 
-const CARD_ORDER = new Map(buildDeck(true).map((card, index) => [card, index]));
 
 export function buildView(input: GameViewInput): GameView;
 export function buildView(input: LobbyViewInput): LobbyView;
@@ -68,7 +67,8 @@ export function buildView(input: GameViewInput | LobbyViewInput): GameView | Lob
       released: seat.released,
       connected: !seat.released && connectedSessionIds.has(seat.sessionId),
       handCount: hand.length,
-      ...(showHand ? { hand: [...hand].sort((left, right) => CARD_ORDER.get(left)! - CARD_ORDER.get(right)!) } : {}),
+      // Urutan Hand dikirim apa adanya: urutan ini menentukan combo dan poin.
+      ...(showHand ? { hand: [...hand] } : {}),
       table: match?.table[seat.seat]?.map((group) => [...group]) ?? [],
       pending: pending.map((group) => [...group]),
       ceki: match?.ceki[seat.seat] ?? false,
